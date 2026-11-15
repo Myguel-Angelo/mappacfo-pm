@@ -1,0 +1,57 @@
+# Proxy reverso da VPS: HTTPS (Let's Encrypt) para todos os projetos do servidor.
+# É uma pilha própria, separada do mappa: outro serviço (Portainer, Uptime Kuma...) entra
+# na rede "proxy" e se anuncia por labels, sem mexer aqui.
+#
+#   docker compose -f infra/traefik/compose.yaml up -d
+#
+# O infra/deploy.sh já sobe esta pilha antes do mappa.
+name: traefik
+
+services:
+  # O Traefik descobre os containers pela API do Docker. Dar o docker.sock direto a ele
+  # é dar root do host a um processo exposto à internet; o socket-proxy só deixa passar
+  # leitura (GET) das rotas de containers e eventos.
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - socket
+
+  traefik:
+    image: traefik:v3.7
+    restart: unless-stopped
+    depends_on:
+      - socket-proxy
+    ports:
+      - "80:80"
+      - "443:443/tcp"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./dinamico:/etc/traefik/dinamico:ro
+      # Certificados e conta ACME: perder o volume só força uma nova emissão.
+      - letsencrypt:/letsencrypt
+    networks:
+      - socket
+      - proxy
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 10s
+      retries: 5
+
+networks:
+  # Sem saída para a internet: só o Traefik fala com o socket-proxy.
+  socket:
+    internal: true
+  # Rede compartilhada: os serviços publicados dos outros projetos entram nela (external).
+  proxy:
+    name: proxy
+
+volumes:
+  letsencrypt:

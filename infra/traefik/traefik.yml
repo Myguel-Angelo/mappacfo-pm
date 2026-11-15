@@ -1,0 +1,52 @@
+# Configuração estática do Traefik: lida só na partida. Depois de mudar este arquivo:
+#   docker compose -f infra/traefik/compose.yaml up -d --force-recreate traefik
+# Middlewares e TLS ficam em dinamico/, recarregados sozinhos.
+
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+entryPoints:
+  web:
+    address: ":80"
+    # Tudo que chega em HTTP vai para HTTPS. O desafio ACME (/.well-known/acme-challenge)
+    # é atendido pelo próprio Traefik antes deste redirecionamento.
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+  websecure:
+    address: ":443"
+    http3: {}
+    http:
+      tls:
+        certResolver: le
+
+certificatesResolvers:
+  le:
+    acme:
+      storage: /letsencrypt/acme.json
+      httpChallenge:
+        entryPoint: web
+
+providers:
+  docker:
+    endpoint: tcp://socket-proxy:2375
+    # Só entra no proxy o container que pedir, com a label traefik.enable=true.
+    exposedByDefault: false
+    network: proxy
+  file:
+    directory: /etc/traefik/dinamico
+    watch: true
+
+# Healthcheck do container (porta interna 8080, não publicada).
+ping: {}
+
+log:
+  level: INFO
+
+# Uma linha por requisição no stdout (rotacionado pelo daemon do Docker). Tem IPs:
+# dado pessoal, fica só no servidor e some com a rotação.
+accessLog: {}

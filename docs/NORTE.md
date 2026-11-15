@@ -75,13 +75,14 @@ O sistema antigo foi desligado, então nada é corrigido nele: tudo abaixo vira 
 
 ## 4. Arquitetura alvo
 
-Uma API em Django, um frontend React separado e um Postgres, cada um num container, atrás de um Caddy que cuida do HTTPS. O navegador fala com um único domínio, então a autenticação usa cookie de sessão + CSRF, sem JWT no localStorage.
+Uma API em Django, um frontend React separado e um Postgres, cada um num container, atrás de um Traefik que cuida do HTTPS ([ADR 0003](adr/0003-traefik.md)); o build do React é servido por um nginx. O navegador fala com um único domínio, então a autenticação usa cookie de sessão + CSRF, sem JWT no localStorage.
 
 ```mermaid
 flowchart LR
     nav["Navegador<br/>React (SPA)<br/>cookie de sessão"]
     subgraph vps["VPS · Docker Compose"]
-        caddy["Caddy<br/>HTTPS automático<br/>serve o build React"]
+        caddy["Traefik<br/>HTTPS automático<br/>pilha própria"]
+        web["web<br/>nginx<br/>build React"]
         api["api<br/>Django + Ninja<br/>gunicorn"]
         db[("db<br/>Postgres 17<br/>porta fechada")]
         arq[("arquivos privados<br/>download só via api")]
@@ -89,6 +90,7 @@ flowchart LR
     end
     ext[("Armazenamento externo<br/>fora da VPS (restic)")]
     nav --> caddy
+    caddy -- "/" --> web
     caddy -- "/api" --> api
     api --> db
     api --> arq
@@ -96,14 +98,14 @@ flowchart LR
     bkp --> ext
 ```
 
-Só as portas 80 e 443 do Caddy ficam abertas; banco e arquivos só são alcançados pela api, e o backup sai da VPS todo dia.
+Só as portas 80 e 443 do Traefik ficam abertas; banco e arquivos só são alcançados pela api, e o backup sai da VPS todo dia.
 
 | Camada | Escolha | Observação |
 | --- | --- | --- |
 | Backend | Django 5.2 LTS + Django Ninja, Python 3.13 | Ninja: API tipada e leve; o admin do Django fica só para o desenvolvedor |
 | Frontend | React + TypeScript + Vite, TanStack Query, React Router | Tailwind + shadcn/ui para componentes |
 | Banco | Postgres 17 | O 13 atual saiu de suporte em nov/2025 |
-| Proxy | Caddy | HTTPS automático; serve o build do frontend e repassa `/api` |
+| Proxy | Traefik ([ADR 0003](adr/0003-traefik.md)) | HTTPS automático; repassa `/api` à api e o resto ao nginx do frontend |
 | Arquivos | Volume privado + download por view com checagem de permissão | Nunca `/media/` público |
 | Dependências | `uv` (Python) e `pnpm` (frontend), com lockfile | |
 | Qualidade | pytest-django, ruff, Vitest, GitHub Actions | |
@@ -114,8 +116,8 @@ Só as portas 80 e 443 do Caddy ficam abertas; banco e arquivos só são alcanç
 | --- | --- | --- |
 | `db` | Postgres com volume local | Postgres com volume, sem porta exposta |
 | `api` | `runserver` com reload | gunicorn |
-| `web` | Vite dev server com hot reload | Build estático copiado para o Caddy |
-| `proxy` | Opcional | Caddy na 80/443 |
+| `web` | Vite dev server com hot reload | nginx sem root servindo o build estático |
+| `proxy` | — | Traefik na 80/443, pilha própria (`infra/traefik/`) |
 | `backup` | — | `pg_dump` diário criptografado para fora da VPS (restic) |
 
 Um `compose.yaml` base, um `compose.override.yaml` para dev e um `compose.prod.yaml`. Segredos só em `.env`, com `.env.example` versionado.
@@ -137,7 +139,7 @@ Um `compose.yaml` base, um `compose.override.yaml` para dev e um `compose.prod.y
 mappacfo-pm/
 ├── backend/        # Django: config/, contas/, anotacoes/, mappas/
 ├── frontend/       # React + Vite
-├── infra/          # Caddyfile, scripts de backup e deploy
+├── infra/          # Traefik, scripts de backup e deploy
 ├── compose.yaml
 ├── compose.override.yaml
 ├── compose.prod.yaml
@@ -237,7 +239,7 @@ O passo a passo completo de cada fase está em [plano/](plano/README.md).
 ### Fase 8 — Produção
 
 - [ ] VPS com usuário sem root, chave SSH, firewall (só 22, 80, 443) e atualizações automáticas
-- [ ] Domínio novo, Caddy com HTTPS, `compose.prod.yaml`
+- [ ] Domínio novo, Traefik com HTTPS, `compose.prod.yaml`
 - [ ] Backup diário criptografado fora da VPS e um restore testado
 - [ ] Monitoramento: GlitchTip ou Sentry para erros, Uptime Kuma para disponibilidade
 - [ ] Script de migração a partir do `backup_22_10.dump` (usuários ativos e anotações pendentes), com senhas resetadas
