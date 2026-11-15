@@ -47,6 +47,17 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest
 
+      # As settings de produção passam no checklist de deploy do Django sem nenhum aviso.
+      # A chave é gerada na hora: o check reprova chave curta ou previsível.
+      - name: check --deploy (settings de produção)
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.prod
+          DJANGO_ALLOWED_HOSTS: mappacfo.com.br
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://mappacfo.com.br
+        run: |
+          export DJANGO_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')"
+          uv run python manage.py check --deploy --fail-level WARNING
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
