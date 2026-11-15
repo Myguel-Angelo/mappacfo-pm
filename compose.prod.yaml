@@ -1,0 +1,64 @@
+# Produção: soma-se ao compose.yaml. No servidor o .env fixa
+#   COMPOSE_FILE=compose.yaml:compose.prod.yaml
+# para o compose.override.yaml (dev) nunca ser carregado por engano.
+#
+# O Traefik (infra/traefik) precisa estar no ar antes: ele cria a rede "proxy".
+# Nenhum serviço daqui publica porta; tudo entra pelo Traefik.
+services:
+  db:
+    restart: unless-stopped
+
+  api:
+    restart: unless-stopped
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+    # default: fala com o banco; proxy: recebe do Traefik. O banco não entra na proxy.
+    networks:
+      - default
+      - proxy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=5)"
+      interval: 15s
+      timeout: 6s
+      start_period: 20s
+      retries: 3
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.mappa-api.rule: Host(`${DOMINIO}`) && PathPrefix(`/api/`)
+      traefik.http.routers.mappa-api.entrypoints: websecure
+      traefik.http.routers.mappa-api.middlewares: seguranca@file
+      traefik.http.services.mappa-api.loadbalancer.server.port: "8000"
+
+  web:
+    build:
+      context: ./frontend
+      target: web
+    restart: unless-stopped
+    networks:
+      - proxy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 15s
+      retries: 3
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      # Todo o resto do domínio é o React (a regra da api, mais longa, tem prioridade).
+      traefik.http.routers.mappa-web.rule: Host(`${DOMINIO}`)
+      traefik.http.routers.mappa-web.entrypoints: websecure
+      traefik.http.routers.mappa-web.middlewares: seguranca@file
+      traefik.http.services.mappa-web.loadbalancer.server.port: "8080"
+      # www: certificado próprio e redirecionamento para o domínio sem www.
+      traefik.http.routers.mappa-www.rule: Host(`www.${DOMINIO}`)
+      traefik.http.routers.mappa-www.entrypoints: websecure
+      traefik.http.routers.mappa-www.middlewares: www-para-raiz@file
+      traefik.http.routers.mappa-www.service: mappa-web
+
+networks:
+  proxy:
+    external: true
