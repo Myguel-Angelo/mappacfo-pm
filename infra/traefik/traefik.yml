@@ -5,6 +5,9 @@
 global:
   checkNewVersion: false
   sendAnonymousUsage: false
+  # Backends WSGI (Django) leem "X_Forwarded_For" como se fosse o X-Forwarded-For que o
+  # Traefik controla. "delete" tira do pedido todo header com "_" ou "." no nome.
+  aliasHeadersStrategy: delete
 
 entryPoints:
   web:
