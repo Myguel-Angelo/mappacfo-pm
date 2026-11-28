@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+# O GITHUB_TOKEN só lê o repositório: nenhum job precisa escrever nele.
+permissions:
+  contents: read
+
 # Runner fixo na mesma versão da VPS: o ubuntu-latest muda de versão sozinho.
 # O setup-uv vai com a versão completa porque não publica tags de major (@v10 não existe).
 jobs:
@@ -57,7 +61,8 @@ jobs:
           DJANGO_ALLOWED_HOSTS: mappacfo.com.br
           DJANGO_CSRF_TRUSTED_ORIGINS: https://mappacfo.com.br
         run: |
-          export DJANGO_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')"
+          DJANGO_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')"
+          export DJANGO_SECRET_KEY
           uv run python manage.py check --deploy --fail-level WARNING
 
   frontend:
@@ -106,3 +111,52 @@ jobs:
           cd ../frontend
           pnpm exec openapi-typescript ../openapi.json -o src/api/schema.d.ts
           git diff --exit-code src/api/schema.d.ts || (echo "::error::schema.d.ts desatualizado: rode just api-types e commite" && exit 1)
+
+  # Deploy automático: só em push na main, depois dos dois jobs verdes. Entra na VPS com uma
+  # chave exclusiva, presa no servidor ao infra/deploy-ci.sh (ver docs/runbook.md).
+  # Enquanto a variável DEPLOY_HOST não existir no environment "producao", o job é pulado.
+  deploy:
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: producao
+      url: https://mappacfo.com.br
+    # Um deploy por vez, na ordem dos pushes; nenhum é cancelado no meio.
+    concurrency:
+      group: deploy-producao
+      cancel-in-progress: false
+
+    steps:
+      - name: chave do deploy
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          # Chave do servidor fixada: sem isso, o primeiro ssh aceitaria qualquer servidor.
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: publicar ${{ github.sha }}
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          # O comando que vai é só o SHA: o servidor ignora qualquer outra coisa.
+          # 255 = falha de conexão (o caminho até a VPS perde pacotes): tenta de novo. Qualquer
+          # outro código veio do deploy-ci.sh e não se repete.
+          for tentativa in 1 2 3; do
+            status=0
+            ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o ConnectTimeout=30 -o ServerAliveInterval=30 \
+              "deploy@$DEPLOY_HOST" "$GITHUB_SHA" || status=$?
+            [ "$status" -ne 255 ] && exit "$status"
+            echo "::warning::conexão falhou (tentativa $tentativa)"
+            sleep 15
+          done
+          exit 255
+
+      - name: site no ar
+        run: curl -fsS --retry 5 --retry-delay 5 --retry-all-errors https://mappacfo.com.br/api/health
