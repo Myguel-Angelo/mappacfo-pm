@@ -120,7 +120,12 @@ AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 AXES_USERNAME_CALLABLE = "contas.login.usuario_do_axes"
 AXES_RESET_ON_SUCCESS = True
 AXES_LOCKOUT_CALLABLE = "contas.bloqueio.resposta_bloqueio"
-# Atrás do Caddy (fase 8) o IP real vem do X-Forwarded-For: definir AXES_IPWARE_PROXY_COUNT.
+# Em produção o IP vem do X-Forwarded-For posto pelo Traefik (prod.py, core.ip).
+
+
+# Documentação interativa da API (/api/docs) e schema (/api/openapi.json): desligados em prod.
+
+API_DOCS = True
 
 
 # Tamanho padrão das listas paginadas da API (o frontend manda page_size explícito)

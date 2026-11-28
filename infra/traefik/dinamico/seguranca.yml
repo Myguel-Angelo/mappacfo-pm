@@ -1,0 +1,36 @@
+# Configuração dinâmica: o Traefik recarrega este arquivo sozinho quando ele muda.
+# Os routers usam os middlewares pelo nome com o sufixo @file (ex.: seguranca@file).
+
+http:
+  middlewares:
+    # Headers de segurança de toda resposta do mappa (React e API).
+    seguranca:
+      headers:
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: same-origin
+        permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        # O build do Vite não tem script inline nem recurso de outro domínio.
+        # style-src 'unsafe-inline': componentes que aplicam style="" no HTML.
+        contentSecurityPolicy: >-
+          default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';
+          object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+        customResponseHeaders:
+          Server: ""
+          X-Powered-By: ""
+
+    # www.dominio -> dominio, mantendo o caminho.
+    www-para-raiz:
+      redirectRegex:
+        regex: "^https?://www\\.([^/]+)(.*)"
+        replacement: "https://${1}${2}"
+        permanent: true
+
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+      # Sem SNI ou com host desconhecido, o handshake falha em vez de mostrar outro certificado.
+      sniStrict: true

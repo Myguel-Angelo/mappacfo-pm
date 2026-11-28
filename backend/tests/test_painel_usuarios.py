@@ -13,7 +13,9 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def admin():
-    return UsuarioFactory(grupo="Administrador")
+    # Nome fixo: com o nome aleatório do Faker, o admin às vezes se chamava "... Henrique ..."
+    # e aparecia nos testes de busca (falha intermitente no CI da main em 14/11/2026).
+    return UsuarioFactory(grupo="Administrador", nome="Administrador do Teste", nome_guerra="Adm")
 
 
 @pytest.fixture

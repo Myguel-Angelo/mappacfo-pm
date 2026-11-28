@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import DatabaseError, connection
 from ninja import NinjaAPI, Schema, Status
 
@@ -9,7 +10,13 @@ from core.erros import instalar_handlers
 from mappas.api import router as mappas_router
 
 # Toda rota exige sessão por padrão; as públicas declaram auth=None.
-api = NinjaAPI(title="MAPPA CFO", version="2.0", auth=sessao)
+api = NinjaAPI(
+    title="MAPPA CFO",
+    version="2.0",
+    auth=sessao,
+    docs_url="/docs" if settings.API_DOCS else None,
+    openapi_url="/openapi.json" if settings.API_DOCS else None,
+)
 instalar_handlers(api)
 
 api.add_router("/auth", auth_router)
