@@ -46,4 +46,4 @@ main() {
   echo "==> Publicado: $(git rev-parse --short HEAD)"
 }
 
-main "$@"
+main "$@"; exit
