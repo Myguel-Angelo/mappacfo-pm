@@ -21,6 +21,13 @@ main() {
   git checkout --quiet --detach "$ref"
   echo "==> Publicando $(git log -1 --format='%h %s (%cd)' --date=short)"
 
+  # Migração não se desfaz: o backup é o caminho de volta se a versão nova estragar o banco.
+  # Só quando o banco já está no ar (na primeira publicação ainda não há o que guardar).
+  if [ -n "$(docker compose ps -q --status running db)" ]; then
+    echo "==> Backup pre-deploy"
+    infra/backup/backup.sh pre-deploy
+  fi
+
   echo "==> Traefik"
   # -p explícito: o COMPOSE_PROJECT_NAME do .env do mappa não pode renomear esta pilha.
   docker compose -p traefik -f infra/traefik/compose.yaml up -d --wait

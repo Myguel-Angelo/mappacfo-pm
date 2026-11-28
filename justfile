@@ -48,3 +48,8 @@ web-sh:
 # Regenera src/api/schema.d.ts a partir do OpenAPI da api (os dois containers no ar)
 api-types:
     docker compose exec web pnpm api:types
+
+# Copia o backup diário mais recente da VPS para backups/vps/ (fora do git). Até existir envio
+# externo, é a única cópia fora do servidor: guarde num disco criptografado.
+baixar-backup:
+    $u = ssh mappa 'ls -1 backups/mappacfo/diario | tail -1'; New-Item -ItemType Directory -Force backups/vps | Out-Null; scp -r "mappa:backups/mappacfo/diario/$u" backups/vps/; Write-Output "backups/vps/$u"
