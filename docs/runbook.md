@@ -51,12 +51,51 @@ O primeiro acesso ao domínio pode levar alguns segundos enquanto o Traefik emit
 
 ## Deploy
 
+Normalmente é automático: todo push na `main` com o CI verde publica sozinho (veja "Deploy automático"). À mão:
+
 ```bash
 ssh mappa
 cd /srv/mappacfo-pm && infra/deploy.sh
 ```
 
-O script busca a `main`, sobe o Traefik se preciso, faz o build com as imagens base atualizadas, roda as migrações e só termina quando os healthchecks ficam verdes. O repositório fica em "detached HEAD" no commit publicado: `git log -1` mostra o que está no ar.
+O script faz um backup `pre-deploy`, busca a `main`, sobe o Traefik se preciso, faz o build com as imagens base atualizadas, roda as migrações e só termina quando os healthchecks ficam verdes. O repositório fica em "detached HEAD" no commit publicado: `git log -1` mostra o que está no ar.
+
+## Deploy automático
+
+O job `deploy` do [CI](../.github/workflows/ci.yml) roda só em push na `main`, depois que `backend` e `frontend` passam. Ele entra na VPS com uma chave exclusiva e manda apenas o SHA do commit testado.
+
+No servidor, essa chave está no `~/.ssh/authorized_keys` do `deploy` presa a um único comando:
+
+```
+restrict,command="/srv/mappacfo-pm/infra/deploy-ci.sh" ssh-ed25519 AAAA... github-actions-deploy-mappacfo
+```
+
+- `restrict` tira shell interativo, túnel, encaminhamento de agente e de portas.
+- O [deploy-ci.sh](../infra/deploy-ci.sh) só aceita o SHA completo de um commit que está na `main`, e ignora um deploy atrasado (commit que o que está no ar já contém).
+- Quem roubar a chave só consegue republicar uma versão que já está na `main`.
+
+O log do Actions é público (repositório público): lá aparecem só as etapas (`==>`). A saída completa de cada deploy fica em `~/deploys/` na VPS (os 30 últimos).
+
+### Configuração (uma vez)
+
+No GitHub, em Settings → Environments → **New environment** `producao`:
+
+| Onde | Nome | Valor |
+| --- | --- | --- |
+| Deployment branches | Selected branches | `main` (os segredos só ficam disponíveis para jobs da `main`) |
+| Environment secrets | `DEPLOY_SSH_KEY` | a chave privada do CI (arquivo inteiro, com as linhas `BEGIN`/`END`) |
+| Environment secrets | `DEPLOY_KNOWN_HOSTS` | `<ip> ssh-ed25519 AAAA...`, a chave do servidor (`cat /etc/ssh/ssh_host_ed25519_key.pub` na VPS) |
+| Environment variables | `DEPLOY_HOST` | o IP da VPS |
+
+Opcional: em **Required reviewers**, colocar você mesmo. Aí cada deploy espera um clique de aprovação no GitHub.
+
+Enquanto `DEPLOY_HOST` não existir, o job é pulado. **Para desligar o deploy automático, apague essa variável.**
+
+### Trocar ou revogar a chave
+
+1. Na VPS, apagar a linha `github-actions-deploy-mappacfo` do `~/.ssh/authorized_keys`: a chave deixa de valer na hora.
+2. Gerar outra (`ssh-keygen -t ed25519 -N "" -C github-actions-deploy-mappacfo -f ci-deploy`), pôr a linha com `restrict,command=...` no `authorized_keys` e a privada no secret `DEPLOY_SSH_KEY`.
+3. Apagar a cópia local da chave privada.
 
 ## Rollback
 
@@ -134,5 +173,8 @@ Para ver o banco do seu PC, use túnel SSH, nunca porta aberta: `docker compose 
 | `Connection refused` no SSH | fail2ban ou `ufw limit` bloquearam o seu IP | Esperar 1 h, ou entrar por outra rede e `sudo fail2ban-client set sshd unbanip <IP>` |
 | Certificado inválido / "TRAEFIK DEFAULT CERT" | DNS ainda não aponta para a VPS, ou limite do Let's Encrypt | `docker compose -p traefik logs traefik \| grep -i acme` |
 | 404 do Traefik no domínio | Container sem healthcheck verde (o Traefik ignora) | `docker compose ps` |
+| Job `deploy` falha com `Permission denied (publickey)` | Chave do CI fora do `authorized_keys` ou secret errado | Conferir a linha no `authorized_keys` e o `DEPLOY_SSH_KEY` |
+| Job `deploy` falha com `Host key verification failed` | Chave do servidor mudou (VPS reinstalada) ou `DEPLOY_KNOWN_HOSTS` errado | Conferir com `cat /etc/ssh/ssh_host_ed25519_key.pub`; se a VPS não foi reinstalada, investigar antes de trocar |
+| Job `deploy` falha com "Deploy falhou" | Erro no `deploy.sh` | Log completo em `~/deploys/` na VPS |
 | Deploy para em "Backup pre-deploy" | Backup falhou (disco cheio, api fora do ar) | `df -h ~`, `docker compose ps`; o deploy não segue sem backup, de propósito |
 | `Checksum não confere` no restore | Arquivo do backup alterado ou corrompido | Usar outro backup; nunca editar o `SHA256SUMS` para passar |
