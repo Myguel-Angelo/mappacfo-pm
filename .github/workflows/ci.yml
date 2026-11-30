@@ -114,7 +114,9 @@ jobs:
 
   # Deploy automático: só em push na main, depois dos dois jobs verdes. Entra na VPS com uma
   # chave exclusiva, presa no servidor ao infra/deploy-ci.sh (ver docs/runbook.md).
-  # Enquanto a variável DEPLOY_HOST não existir no environment "producao", o job é pulado.
+  # Enquanto a variável DEPLOY_HOST não existir no repositório, o job é pulado. Tem de ser
+  # variável do repositório: o if do job é avaliado antes de entrar no environment, quando
+  # as variáveis do environment ainda não existem (lá ela viria sempre vazia).
   deploy:
     needs: [backend, frontend]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''

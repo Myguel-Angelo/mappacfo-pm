@@ -85,11 +85,11 @@ No GitHub, em Settings → Environments → **New environment** `producao`:
 | Deployment branches | Selected branches | `main` (os segredos só ficam disponíveis para jobs da `main`) |
 | Environment secrets | `DEPLOY_SSH_KEY` | a chave privada do CI (arquivo inteiro, com as linhas `BEGIN`/`END`) |
 | Environment secrets | `DEPLOY_KNOWN_HOSTS` | `<ip> ssh-ed25519 AAAA...`, a chave do servidor (`cat /etc/ssh/ssh_host_ed25519_key.pub` na VPS) |
-| Environment variables | `DEPLOY_HOST` | o IP da VPS |
+| Settings → Secrets and variables → Actions → **Variables → Repository variables** | `DEPLOY_HOST` | o IP da VPS. **No repositório, não no environment:** o `if` do job é avaliado antes de entrar no environment, e lá a variável viria vazia (o job seria sempre pulado) |
 
 Opcional: em **Required reviewers**, colocar você mesmo. Aí cada deploy espera um clique de aprovação no GitHub.
 
-Enquanto `DEPLOY_HOST` não existir, o job é pulado. **Para desligar o deploy automático, apague essa variável.**
+Enquanto a variável de repositório `DEPLOY_HOST` não existir, o job é pulado. **Para desligar o deploy automático, apague essa variável.**
 
 ### Trocar ou revogar a chave
 
