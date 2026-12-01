@@ -16,6 +16,7 @@ from django.utils import timezone
 
 from anotacoes.models import Anotacao, Compensacao, Despacho, TipoPunicao
 from contas.models import Turma, Usuario
+from efetivo.models import ControleEfetivo, Escala, MotivoAusencia, PainelTV
 from mappas.models import Mappa
 
 ACOES = {"+": "criou", "~": "alterou", "-": "apagou"}
@@ -52,6 +53,25 @@ FONTES = {
     "usuario": Fonte("Usuário", Usuario, (), lambda h: f"Usuário {h.numerica} — {h.nome}"),
     "turma": Fonte("Turma", Turma, (), lambda h: f"Turma {h.nome}"),
     "punicao": Fonte("Tipo de punição", TipoPunicao, (), lambda h: f"Tipo de punição {h.nome}"),
+    "controle": Fonte(
+        "Controle do efetivo",
+        ControleEfetivo,
+        ("feito_por",),
+        lambda h: (
+            f"Controle {h.get_tipo_display().lower()} #{h.id} "
+            f"({h.get_status_display().lower()}) feito por {h.feito_por.nome_guerra}"
+        ),
+    ),
+    "escala": Fonte(
+        "Escala",
+        Escala,
+        ("cadete",),
+        lambda h: f"Escala de {h.data:%d/%m/%Y}: {h.funcao} — {h.cadete.nome_guerra}",
+    ),
+    "motivo": Fonte(
+        "Motivo de ausência", MotivoAusencia, (), lambda h: f"Motivo de ausência {h.nome}"
+    ),
+    "tv": Fonte("TV", PainelTV, (), lambda h: f'TV "{h.nome}"'),
 }
 
 

@@ -99,3 +99,53 @@ class ControleFiltros(Schema):
 
 class RejeitarIn(Schema):
     motivo: str = Field(min_length=3, max_length=500)
+
+
+# Gestão (painel)
+
+
+class MotivoGestaoOut(Schema):
+    id: int
+    nome: str
+    ativo: bool
+    total_ausencias: int
+
+
+class MotivoIn(Schema):
+    nome: str = Field(min_length=1, max_length=60)
+
+
+class MotivoEditarIn(Schema):
+    nome: str | None = Field(default=None, min_length=1, max_length=60)
+    ativo: bool | None = None
+
+
+class EscalaOut(Schema):
+    id: int
+    data: date
+    funcao: str
+    turno: Turno
+    cadete: CadeteEfetivoOut
+    importada: bool  # veio do PDF (False = lançada à mão)
+
+    @staticmethod
+    def resolve_importada(obj):
+        return obj.importacao_id is not None
+
+
+class EscalaFiltros(Schema):
+    inicio: date | None = None  # padrão: o dia de serviço atual
+    dias: int = Field(default=7, ge=1, le=31)
+
+
+class EscalaIn(Schema):
+    data: date
+    cadete_id: int
+    funcao: str = Field(min_length=1, max_length=60)
+    turno: Turno = Turno.VINTE_QUATRO
+
+
+class EscalaEditarIn(Schema):
+    cadete_id: int | None = None
+    funcao: str | None = Field(default=None, min_length=1, max_length=60)
+    turno: Turno | None = None

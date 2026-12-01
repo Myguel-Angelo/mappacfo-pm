@@ -69,6 +69,13 @@ def _usuarios():
             ),
             to_attr="perm_anotar",
         ),
+        Prefetch(
+            "user_permissions",
+            queryset=Permission.objects.filter(
+                content_type__app_label="efetivo", codename="controlar_efetivo"
+            ),
+            to_attr="perm_controlar_efetivo",
+        ),
     )
 
 
@@ -112,8 +119,14 @@ def usuarios_em_lote(request, dados: AdminLoteIn):
         ativo = dados.acao == "reativar"
         quantidade = usuarios.definir_ativo_em_lote(request.user, dados.usuario_ids, ativo)
     else:
-        anotar = dados.acao == "permitir_anotar"
-        quantidade = usuarios.definir_anotar_em_lote(request.user, dados.usuario_ids, anotar)
+        codigo = (
+            usuarios.PERM_ANOTAR
+            if dados.acao.endswith("_anotar")
+            else usuarios.PERM_CONTROLAR_EFETIVO
+        )
+        quantidade = usuarios.definir_permissao_em_lote(
+            request.user, dados.usuario_ids, codigo, dados.acao.startswith("permitir")
+        )
     return {"quantidade": quantidade}
 
 

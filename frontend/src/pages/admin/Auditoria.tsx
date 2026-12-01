@@ -23,6 +23,10 @@ const TIPOS = [
   ["usuario", "Usuários"],
   ["turma", "Turmas"],
   ["punicao", "Tipos de punição"],
+  ["controle", "Controles do efetivo"],
+  ["escala", "Escala de serviço"],
+  ["motivo", "Motivos de ausência"],
+  ["tv", "TVs"],
 ] as const;
 
 export function Auditoria() {

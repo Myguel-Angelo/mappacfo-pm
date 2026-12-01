@@ -23,6 +23,17 @@ export type AdminAuditoriaItem = S["AdminAuditoriaItemOut"];
 export type AdminAuditoriaPagina = S["AdminAuditoriaPaginaOut"];
 export type AdminAcesso = S["AdminAcessoOut"];
 export type AdminTentativa = S["AdminTentativaOut"];
+export type Situacao = S["SituacaoOut"];
+export type TurmaEfetivo = S["TurmaEfetivoOut"];
+export type Ausencia = S["AusenciaOut"];
+export type CadeteEfetivo = S["CadeteEfetivoOut"];
+export type MotivoAusencia = S["MotivoOut"];
+export type Controle = S["ControleOut"];
+export type StatusControle = S["StatusControle"];
+export type Turno = S["Turno"];
+export type MotivoGestao = S["MotivoGestaoOut"];
+export type EscalaItem = S["EscalaOut"];
+
 export type TipoAnotacao = S["TipoAnotacao"];
 export type StatusAnotacao = S["StatusAnotacao"];
 
@@ -31,4 +42,6 @@ export type Permissao =
   | "anotacoes.ver_anotacoes"
   | "anotacoes.despachar"
   | "anotacoes.exportar"
-  | "contas.gerenciar_usuarios";
+  | "contas.gerenciar_usuarios"
+  | "efetivo.controlar_efetivo"
+  | "efetivo.gerenciar_efetivo";

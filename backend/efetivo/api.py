@@ -1,17 +1,27 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Status
 
 from core.erros import SemPermissao
+from core.permissoes import exigir
 from core.schemas import ErroOut
-from efetivo import services
-from efetivo.models import Ausencia, ControleEfetivo, MotivoAusencia
+from efetivo import gestao, services
+from efetivo.models import Ausencia, ControleEfetivo, Escala, MotivoAusencia
 from efetivo.schemas import (
     CadeteEfetivoOut,
     ControleFiltros,
     ControleIn,
     ControleOut,
+    EscalaEditarIn,
+    EscalaFiltros,
+    EscalaIn,
+    EscalaOut,
+    MotivoEditarIn,
+    MotivoGestaoOut,
+    MotivoIn,
     MotivoOut,
     RejeitarIn,
     SituacaoOut,
@@ -125,3 +135,73 @@ def rejeitar_controle(request, controle_id: int, dados: RejeitarIn):
     controle = _controle(request, controle_id)
     services.rejeitar_controle(request.user, controle, dados.motivo)
     return _controles().get(pk=controle_id)
+
+
+# Gestão (painel administrativo). Toda rota daqui exige efetivo.gerenciar_efetivo.
+
+
+def _gestor(request):
+    exigir(request.user, services.PERM_GERENCIAR)
+
+
+def _motivos():
+    return MotivoAusencia.objects.annotate(total_ausencias=Count("ausencias")).order_by(
+        "-ativo", "nome"
+    )
+
+
+@router.get("/gestao/motivos", response={200: list[MotivoGestaoOut], 403: ErroOut})
+def gestao_listar_motivos(request):
+    _gestor(request)
+    return _motivos()
+
+
+@router.post("/gestao/motivos", response={201: MotivoGestaoOut, **ERROS})
+def gestao_criar_motivo(request, dados: MotivoIn):
+    motivo = gestao.criar_motivo(request.user, dados.nome)
+    return Status(201, _motivos().get(pk=motivo.pk))
+
+
+@router.patch("/gestao/motivos/{motivo_id}", response={200: MotivoGestaoOut, **ERROS})
+def gestao_editar_motivo(request, motivo_id: int, dados: MotivoEditarIn):
+    _gestor(request)
+    motivo = get_object_or_404(MotivoAusencia, pk=motivo_id)
+    gestao.editar_motivo(request.user, motivo, **dados.dict(exclude_unset=True))
+    return _motivos().get(pk=motivo_id)
+
+
+def _escalas():
+    return Escala.objects.select_related("cadete__turma")
+
+
+@router.get("/gestao/escala", response={200: list[EscalaOut], 403: ErroOut})
+def gestao_listar_escala(request, filtros: Query[EscalaFiltros]):
+    """A escala de `dias` dias a partir de `inicio` (padrão: o dia de serviço atual)."""
+    _gestor(request)
+    inicio = filtros.inicio or services.dia_de_servico()
+    return (
+        _escalas()
+        .filter(data__gte=inicio, data__lt=inicio + timedelta(days=filtros.dias))
+        .order_by("data", "turno", "funcao", "cadete__numerica")
+    )
+
+
+@router.post("/gestao/escala", response={201: EscalaOut, **ERROS})
+def gestao_escalar(request, dados: EscalaIn):
+    escala = gestao.escalar(request.user, **dados.dict())
+    return Status(201, _escalas().get(pk=escala.pk))
+
+
+@router.patch("/gestao/escala/{escala_id}", response={200: EscalaOut, **ERROS})
+def gestao_editar_escala(request, escala_id: int, dados: EscalaEditarIn):
+    _gestor(request)
+    escala = get_object_or_404(Escala, pk=escala_id)
+    gestao.editar_escala(request.user, escala, **dados.dict(exclude_unset=True))
+    return _escalas().get(pk=escala_id)
+
+
+@router.delete("/gestao/escala/{escala_id}", response={204: None, **ERROS})
+def gestao_tirar_da_escala(request, escala_id: int):
+    _gestor(request)
+    gestao.tirar_da_escala(request.user, get_object_or_404(Escala, pk=escala_id))
+    return Status(204, None)

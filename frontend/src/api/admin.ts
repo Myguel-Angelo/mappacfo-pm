@@ -77,6 +77,7 @@ export type DadosUsuario = {
   turma_id: number | null;
   grupos: string[];
   anotar: boolean;
+  controlar_efetivo: boolean;
 };
 
 const afetaUsuarios = [[...chaves.usuarios], [...chaves.turmas], ["cadetes"]];
@@ -110,7 +111,13 @@ export function useDefinirAtivo() {
   );
 }
 
-export type AcaoEmLote = "desativar" | "reativar" | "permitir_anotar" | "retirar_anotar";
+export type AcaoEmLote =
+  | "desativar"
+  | "reativar"
+  | "permitir_anotar"
+  | "retirar_anotar"
+  | "permitir_controlar_efetivo"
+  | "retirar_controlar_efetivo";
 
 /** Tudo ou nada; devolve quantos mudaram de fato. Mudar de turma é useMoverCadetes. */
 export function useUsuariosEmLote() {

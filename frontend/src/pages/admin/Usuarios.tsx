@@ -115,6 +115,9 @@ export function Usuarios() {
         <>
           {u.grupos.join(", ") || "—"}
           {u.anotar && <span className="block text-xs text-muted-foreground">+ pode anotar</span>}
+          {u.controlar_efetivo && (
+            <span className="block text-xs text-muted-foreground">+ controla o efetivo</span>
+          )}
         </>
       ),
     },

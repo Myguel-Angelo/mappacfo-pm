@@ -4,7 +4,9 @@ import { RotaProtegida } from "@/auth/RotaProtegida";
 import { Layout } from "@/components/Layout";
 import { AdminLayout } from "@/pages/admin/AdminLayout";
 import { Auditoria } from "@/pages/admin/Auditoria";
+import { Escala } from "@/pages/admin/Escala";
 import { Importar } from "@/pages/admin/Importar";
+import { MotivosAusencia } from "@/pages/admin/MotivosAusencia";
 import { Punicoes } from "@/pages/admin/Punicoes";
 import { Turmas } from "@/pages/admin/Turmas";
 import { Usuarios } from "@/pages/admin/Usuarios";
@@ -59,6 +61,10 @@ export function Rotas() {
           <Route path="punicoes" element={<Punicoes />} />
           <Route path="importar" element={<Importar />} />
           <Route path="auditoria" element={<Auditoria />} />
+          <Route element={<RotaProtegida permissao="efetivo.gerenciar_efetivo" />}>
+            <Route path="escala" element={<Escala />} />
+            <Route path="motivos-ausencia" element={<MotivosAusencia />} />
+          </Route>
         </Route>
         <Route path="*" element={<NaoEncontrada />} />
       </Route>
