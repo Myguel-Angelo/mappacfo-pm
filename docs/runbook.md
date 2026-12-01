@@ -150,6 +150,25 @@ Faz um backup `pre-restore` do estado atual, para a api, recria o banco, restaur
 
 O `.env` não entra no backup: o `gerar-env.sh` cria outro. O único efeito de uma `SECRET_KEY` nova é que todos precisam entrar de novo.
 
+## Controle do efetivo
+
+| Tarefa | Onde |
+| --- | --- |
+| Dar a um cadete antigo o controle do efetivo | Administração → Usuários → editar → "Pode fazer o controle do efetivo" (ou em lote) |
+| Importar a escala da semana | Administração → Importar escala: o PDF que a P/1 assina. Linhas com erro (cadete sem cadastro) ficam de fora sem travar as outras |
+| Trocar um cadete de serviço | Administração → Escala → Trocar |
+| Ligar uma TV | Administração → TVs → Nova TV. O link aparece uma vez; abrir no navegador da TV e tocar em "Tela cheia" |
+| TV com link vazado ou aposentada | Administração → TVs → Revogar e criar outra |
+
+Configuração por variável de ambiente (opcional; os padrões valem para a escala atual):
+
+| Variável | Padrão | O que é |
+| --- | --- | --- |
+| `EFETIVO_HORA_PASSAGEM` | `7` | Hora em que o serviço passa para o dia seguinte |
+| `EFETIVO_FUNCOES_CONTROLE_DIRETO` | `CAD de Dia,AUX de Oficial` | Funções da escala que fazem o controle direto |
+
+Ver os ADRs [0004](adr/0004-tv-por-polling.md) e [0005](adr/0005-tv-por-chave.md).
+
 ## Comandos úteis
 
 | Para | Comando (em `/srv/mappacfo-pm`) |
