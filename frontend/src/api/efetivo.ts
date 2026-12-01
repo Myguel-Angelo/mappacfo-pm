@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
+import { NaoEncontrado } from "@/api/erros";
 import type {
   CadeteEfetivo,
   Controle,
@@ -173,7 +174,8 @@ export function useTvEfetivo(chave: string) {
     refetchInterval: INTERVALO_TV,
     // A TV fica sempre na frente, mas o navegador pode achar que a aba está em segundo plano.
     refetchIntervalInBackground: true,
-    // Falha de rede: tenta de novo no próximo ciclo; os últimos dados continuam na tela.
-    retry: 1,
+    // Falha de rede: uma nova tentativa, depois o próximo ciclo; os últimos dados continuam
+    // na tela. Chave revogada (404) não adianta repetir.
+    retry: (falhas, erro) => !(erro instanceof NaoEncontrado) && falhas < 1,
   });
 }

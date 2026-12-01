@@ -24,11 +24,14 @@ import { Mappas } from "@/pages/mappas/Mappas";
 import { MinhasAnotacoes } from "@/pages/minhas-anotacoes/MinhasAnotacoes";
 import { NaoEncontrada } from "@/pages/NaoEncontrada";
 import { TrocarSenha } from "@/pages/trocar-senha/TrocarSenha";
+import { TvEfetivo } from "@/pages/tv/TvEfetivo";
 
 export function Rotas() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      {/* A TV fica fora do layout e sem login: a chave no link é o acesso. */}
+      <Route path="/tv/:chave" element={<TvEfetivo />} />
       <Route
         element={
           <RotaProtegida>
