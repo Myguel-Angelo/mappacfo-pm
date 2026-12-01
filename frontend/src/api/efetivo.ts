@@ -7,9 +7,12 @@ import type {
   EscalaItem,
   MotivoAusencia,
   MotivoGestao,
+  PainelTv,
+  PainelTvCriado,
   Situacao,
   StatusControle,
   Turno,
+  TvEfetivo,
 } from "@/api/tipos";
 
 // Toda escrita do efetivo pode mudar a situação, a lista de controles e a escala.
@@ -21,6 +24,7 @@ const chaves = {
   controles: ["efetivo", "controles"] as const,
   gestaoMotivos: ["efetivo", "gestao", "motivos"] as const,
   gestaoEscala: ["efetivo", "gestao", "escala"] as const,
+  gestaoTvs: ["efetivo", "gestao", "tvs"] as const,
 };
 
 function useEscrita<V, R>(chamada: (variaveis: V) => Promise<R>) {
@@ -137,4 +141,39 @@ export function useTirarDaEscala() {
   return useEscrita((id: number) =>
     api<void>(`/efetivo/gestao/escala/${id}`, { method: "DELETE" }),
   );
+}
+
+export function useGestaoTvs() {
+  return useQuery({
+    queryKey: chaves.gestaoTvs,
+    queryFn: ({ signal }) => api<PainelTv[]>("/efetivo/gestao/tvs", { signal }),
+  });
+}
+
+export function useCriarTv() {
+  return useEscrita((nome: string) =>
+    api<PainelTvCriado>("/efetivo/gestao/tvs", { method: "POST", body: { nome } }),
+  );
+}
+
+export function useRevogarTv() {
+  return useEscrita((id: number) =>
+    api<PainelTv>(`/efetivo/gestao/tvs/${id}/revogar`, { method: "POST" }),
+  );
+}
+
+// TV (sem login, pela chave)
+
+export const INTERVALO_TV = 15_000;
+
+export function useTvEfetivo(chave: string) {
+  return useQuery({
+    queryKey: ["tv", chave],
+    queryFn: ({ signal }) => api<TvEfetivo>(`/tv/${encodeURIComponent(chave)}/efetivo`, { signal }),
+    refetchInterval: INTERVALO_TV,
+    // A TV fica sempre na frente, mas o navegador pode achar que a aba está em segundo plano.
+    refetchIntervalInBackground: true,
+    // Falha de rede: tenta de novo no próximo ciclo; os últimos dados continuam na tela.
+    retry: 1,
+  });
 }

@@ -4,14 +4,17 @@ A escala da semana entra pela importação do PDF (efetivo/importacao.py); aqui 
 trocas e correções de um dia. Motivo não é apagado: sai de uso desativado.
 """
 
-from datetime import date
+import hashlib
+import secrets
+from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from core.erros import RegraViolada
 from core.permissoes import exigir
-from efetivo.models import Escala, MotivoAusencia, Turno
+from efetivo.models import Escala, MotivoAusencia, PainelTV, Turno
 from efetivo.services import PERM_GERENCIAR
 
 Usuario = get_user_model()
@@ -116,3 +119,49 @@ def tirar_da_escala(admin, escala) -> None:
     escala = Escala.objects.select_for_update().get(pk=escala.pk)
     escala._change_reason = "Retirado da escala pelo painel"
     escala.delete()
+
+
+# TVs
+
+
+def hash_da_chave(chave: str) -> str:
+    return hashlib.sha256(chave.encode()).hexdigest()
+
+
+@transaction.atomic
+def criar_painel_tv(admin, nome: str) -> tuple[PainelTV, str]:
+    """Devolve (painel, chave). A chave só existe nesta resposta: o banco guarda o hash."""
+    exigir(admin, PERM_GERENCIAR)
+    nome = " ".join(nome.split())
+    if not nome:
+        raise RegraViolada("Dê um nome à TV (por exemplo, TV do corpo da guarda).")
+    chave = secrets.token_urlsafe(32)
+    painel = PainelTV.objects.create(
+        nome=nome[:80], chave_hash=hash_da_chave(chave), criado_por=admin
+    )
+    return painel, chave
+
+
+@transaction.atomic
+def revogar_painel_tv(admin, painel) -> PainelTV:
+    """A TV deixa de atualizar e o link passa a dar 404. Para voltar, cria-se outra chave."""
+    exigir(admin, PERM_GERENCIAR)
+    painel = PainelTV.objects.select_for_update().get(pk=painel.pk)
+    if not painel.ativo:
+        raise RegraViolada("Esta TV já foi revogada.")
+    painel.ativo = False
+    painel.save(update_fields=["ativo"])
+    return painel
+
+
+def painel_pela_chave(chave: str) -> PainelTV | None:
+    """O painel ativo desta chave, ou None. Registra o último acesso no máximo uma vez por
+    minuto (a TV consulta a cada 15 s)."""
+    painel = PainelTV.objects.filter(chave_hash=hash_da_chave(chave), ativo=True).first()
+    if painel is None:
+        return None
+    agora = timezone.now()
+    if painel.ultimo_acesso is None or agora - painel.ultimo_acesso > timedelta(minutes=1):
+        # update() direto: o último acesso fica fora do histórico.
+        PainelTV.objects.filter(pk=painel.pk).update(ultimo_acesso=agora)
+    return painel

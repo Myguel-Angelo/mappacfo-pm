@@ -904,6 +904,58 @@ export interface paths {
         patch: operations["efetivo_api_gestao_editar_escala"];
         trace?: never;
     };
+    "/api/efetivo/gestao/tvs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gestao Listar Tvs */
+        get: operations["efetivo_api_gestao_listar_tvs"];
+        put?: never;
+        /** Gestao Criar Tv */
+        post: operations["efetivo_api_gestao_criar_tv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/efetivo/gestao/tvs/{painel_id}/revogar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gestao Revogar Tv */
+        post: operations["efetivo_api_gestao_revogar_tv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tv/{chave}/efetivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Efetivo Da Tv */
+        get: operations["efetivo_tv_efetivo_da_tv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1795,6 +1847,78 @@ export interface components {
             /** Funcao */
             funcao?: string | null;
             turno?: components["schemas"]["Turno"] | null;
+        };
+        /** PainelTvOut */
+        PainelTvOut: {
+            /** Id */
+            id: number;
+            /** Nome */
+            nome: string;
+            /** Ativo */
+            ativo: boolean;
+            criado_por: components["schemas"]["PessoaCurtaOut"];
+            /**
+             * Criado Em
+             * Format: date-time
+             */
+            criado_em: string;
+            /** Ultimo Acesso */
+            ultimo_acesso: string | null;
+        };
+        /** PainelTvCriadoOut */
+        PainelTvCriadoOut: {
+            painel: components["schemas"]["PainelTvOut"];
+            /** Chave */
+            chave: string;
+        };
+        /** PainelTvIn */
+        PainelTvIn: {
+            /** Nome */
+            nome: string;
+        };
+        /** TvAusenteOut */
+        TvAusenteOut: {
+            /** Numerica */
+            numerica: string;
+            /** Nome Guerra */
+            nome_guerra: string;
+            /** Motivo */
+            motivo: string;
+        };
+        /** TvEfetivoOut */
+        TvEfetivoOut: {
+            /** Nome Tv */
+            nome_tv: string;
+            /** Atualizado Em */
+            atualizado_em: string | null;
+            /**
+             * Dia Servico
+             * Format: date
+             */
+            dia_servico: string;
+            /** Turmas */
+            turmas: components["schemas"]["TvTurmaOut"][];
+            total: components["schemas"]["TvTotalOut"];
+        };
+        /** TvTotalOut */
+        TvTotalOut: {
+            /** Efetivo */
+            efetivo: number;
+            /** Presentes */
+            presentes: number;
+            /** Ausentes */
+            ausentes: number;
+        };
+        /** TvTurmaOut */
+        TvTurmaOut: {
+            /** Nome */
+            nome: string;
+            /** Efetivo */
+            efetivo: number;
+            /** Presentes */
+            presentes: number;
+            /** Ausentes */
+            ausentes: components["schemas"]["TvAusenteOut"][];
         };
     };
     responses: never;
@@ -4266,6 +4390,175 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_gestao_listar_tvs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PainelTvOut"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_gestao_criar_tv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PainelTvIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PainelTvCriadoOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_gestao_revogar_tv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                painel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PainelTvOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_tv_efetivo_da_tv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chave: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TvEfetivoOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -9,6 +9,7 @@ import { Importar } from "@/pages/admin/Importar";
 import { MotivosAusencia } from "@/pages/admin/MotivosAusencia";
 import { Punicoes } from "@/pages/admin/Punicoes";
 import { Turmas } from "@/pages/admin/Turmas";
+import { Tvs } from "@/pages/admin/Tvs";
 import { Usuarios } from "@/pages/admin/Usuarios";
 import { Cadetes } from "@/pages/cadetes/Cadetes";
 import { Despachadas } from "@/pages/despachadas/Despachadas";
@@ -73,6 +74,7 @@ export function Rotas() {
           <Route element={<RotaProtegida permissao="efetivo.gerenciar_efetivo" />}>
             <Route path="escala" element={<Escala />} />
             <Route path="motivos-ausencia" element={<MotivosAusencia />} />
+            <Route path="tvs" element={<Tvs />} />
           </Route>
         </Route>
         <Route path="*" element={<NaoEncontrada />} />

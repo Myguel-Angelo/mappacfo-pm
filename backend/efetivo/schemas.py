@@ -149,3 +149,21 @@ class EscalaEditarIn(Schema):
     cadete_id: int | None = None
     funcao: str | None = Field(default=None, min_length=1, max_length=60)
     turno: Turno | None = None
+
+
+class PainelTvOut(Schema):
+    id: int
+    nome: str
+    ativo: bool
+    criado_por: PessoaCurtaOut
+    criado_em: datetime
+    ultimo_acesso: datetime | None
+
+
+class PainelTvIn(Schema):
+    nome: str = Field(min_length=1, max_length=80)
+
+
+class PainelTvCriadoOut(Schema):
+    painel: PainelTvOut
+    chave: str  # só nesta resposta; o link da TV é /tv/<chave>

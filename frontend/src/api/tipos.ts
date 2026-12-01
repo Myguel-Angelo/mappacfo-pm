@@ -33,6 +33,9 @@ export type StatusControle = S["StatusControle"];
 export type Turno = S["Turno"];
 export type MotivoGestao = S["MotivoGestaoOut"];
 export type EscalaItem = S["EscalaOut"];
+export type PainelTv = S["PainelTvOut"];
+export type PainelTvCriado = S["PainelTvCriadoOut"];
+export type TvEfetivo = S["TvEfetivoOut"];
 
 export type TipoAnotacao = S["TipoAnotacao"];
 export type StatusAnotacao = S["StatusAnotacao"];

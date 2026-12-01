@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import connection, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
@@ -30,6 +31,14 @@ PERM_GERENCIAR = "efetivo.gerenciar_efetivo"
 # Chave do pg_advisory_xact_lock que serializa quem aplica controles: dois cadetes enviando
 # ao mesmo tempo não podem, os dois, se achar o último.
 _TRAVA_CONTROLE = 6_000_003
+
+# Resumo que a TV lê (efetivo/tv.py), guardado por alguns segundos.
+CACHE_RESUMO_TV = "efetivo:tv:resumo"
+
+
+def _limpar_cache_tv():
+    """Um controle passou a valer: a TV não precisa esperar o cache vencer."""
+    cache.delete(CACHE_RESUMO_TV)
 
 
 # Dia de serviço e escala
@@ -235,6 +244,7 @@ def registrar_controle(usuario, tipo: str, ausencias: list[AusenciaIn]) -> Contr
             aplicado_em=timezone.now(),
         )
         _superar_pendentes(controle.feito_em, exceto=controle)
+        transaction.on_commit(_limpar_cache_tv)
     else:
         controle = ControleEfetivo.objects.create(
             feito_por=usuario, dia_servico=dia, tipo=tipo, status=Status.PENDENTE
@@ -270,6 +280,7 @@ def confirmar_controle(usuario, controle) -> ControleEfetivo:
     controle.decidido_em = agora
     controle.save(update_fields=["status", "aplicado_em", "decidido_por", "decidido_em"])
     _superar_pendentes(controle.feito_em, exceto=controle)
+    transaction.on_commit(_limpar_cache_tv)
     return controle
 
 

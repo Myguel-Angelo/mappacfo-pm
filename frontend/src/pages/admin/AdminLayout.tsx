@@ -15,6 +15,7 @@ const ABAS: { rota: string; rotulo: string; permissao?: Permissao }[] = [
     rotulo: "Motivos de ausência",
     permissao: "efetivo.gerenciar_efetivo",
   },
+  { rota: "tvs", rotulo: "TVs", permissao: "efetivo.gerenciar_efetivo" },
   { rota: "auditoria", rotulo: "Auditoria" },
 ];
 

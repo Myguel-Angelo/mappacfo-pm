@@ -9,7 +9,7 @@ from core.erros import SemPermissao
 from core.permissoes import exigir
 from core.schemas import ErroOut
 from efetivo import gestao, services
-from efetivo.models import Ausencia, ControleEfetivo, Escala, MotivoAusencia
+from efetivo.models import Ausencia, ControleEfetivo, Escala, MotivoAusencia, PainelTV
 from efetivo.schemas import (
     CadeteEfetivoOut,
     ControleFiltros,
@@ -23,6 +23,9 @@ from efetivo.schemas import (
     MotivoGestaoOut,
     MotivoIn,
     MotivoOut,
+    PainelTvCriadoOut,
+    PainelTvIn,
+    PainelTvOut,
     RejeitarIn,
     SituacaoOut,
 )
@@ -205,3 +208,26 @@ def gestao_tirar_da_escala(request, escala_id: int):
     _gestor(request)
     gestao.tirar_da_escala(request.user, get_object_or_404(Escala, pk=escala_id))
     return Status(204, None)
+
+
+def _paineis():
+    return PainelTV.objects.select_related("criado_por").order_by("-ativo", "nome")
+
+
+@router.get("/gestao/tvs", response={200: list[PainelTvOut], 403: ErroOut})
+def gestao_listar_tvs(request):
+    _gestor(request)
+    return _paineis()
+
+
+@router.post("/gestao/tvs", response={201: PainelTvCriadoOut, **ERROS})
+def gestao_criar_tv(request, dados: PainelTvIn):
+    painel, chave = gestao.criar_painel_tv(request.user, dados.nome)
+    return Status(201, {"painel": _paineis().get(pk=painel.pk), "chave": chave})
+
+
+@router.post("/gestao/tvs/{painel_id}/revogar", response={200: PainelTvOut, **ERROS})
+def gestao_revogar_tv(request, painel_id: int):
+    _gestor(request)
+    gestao.revogar_painel_tv(request.user, get_object_or_404(PainelTV, pk=painel_id))
+    return _paineis().get(pk=painel_id)
