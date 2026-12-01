@@ -1,4 +1,6 @@
 from datetime import date, datetime
+from typing import Literal
+from uuid import UUID
 
 from ninja import Field, Schema
 
@@ -167,3 +169,46 @@ class PainelTvIn(Schema):
 class PainelTvCriadoOut(Schema):
     painel: PainelTvOut
     chave: str  # só nesta resposta; o link da TV é /tv/<chave>
+
+
+class LinhaCadeteOut(Schema):
+    numerica: str
+    nome_guerra: str
+    turma: str
+
+
+class LinhaEscalaOut(Schema):
+    linha: int
+    data: date | None
+    funcao: str | None = None
+    numerica: str | None = None
+    nome: str | None = None  # como está na escala
+    turno: Turno | None = None
+    texto: str
+    cadete: LinhaCadeteOut | None  # com quem casou no cadastro
+    acao: Literal["ok", "aviso", "erro"]
+    erros: list[str]
+    avisos: list[str]
+
+
+class TotaisEscalaOut(Schema):
+    ok: int
+    aviso: int
+    erro: int
+
+
+class ImportacaoEscalaOut(Schema):
+    id: UUID
+    nome_arquivo: str
+    data_inicio: date
+    data_fim: date
+    expira_em: datetime
+    linhas: list[LinhaEscalaOut]
+    totais: TotaisEscalaOut
+    existentes: int  # linhas de escala já gravadas no período (serão substituídas)
+
+
+class ResultadoImportacaoEscalaOut(Schema):
+    gravadas: int
+    ignoradas: int
+    substituidas: int

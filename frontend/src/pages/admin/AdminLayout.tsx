@@ -11,6 +11,11 @@ const ABAS: { rota: string; rotulo: string; permissao?: Permissao }[] = [
   { rota: "importar", rotulo: "Importar cadetes" },
   { rota: "escala", rotulo: "Escala", permissao: "efetivo.gerenciar_efetivo" },
   {
+    rota: "importar-escala",
+    rotulo: "Importar escala",
+    permissao: "efetivo.gerenciar_efetivo",
+  },
+  {
     rota: "motivos-ausencia",
     rotulo: "Motivos de ausência",
     permissao: "efetivo.gerenciar_efetivo",

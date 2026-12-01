@@ -6,6 +6,7 @@ import { AdminLayout } from "@/pages/admin/AdminLayout";
 import { Auditoria } from "@/pages/admin/Auditoria";
 import { Escala } from "@/pages/admin/Escala";
 import { Importar } from "@/pages/admin/Importar";
+import { ImportarEscala } from "@/pages/admin/ImportarEscala";
 import { MotivosAusencia } from "@/pages/admin/MotivosAusencia";
 import { Punicoes } from "@/pages/admin/Punicoes";
 import { Turmas } from "@/pages/admin/Turmas";
@@ -76,6 +77,7 @@ export function Rotas() {
           <Route path="auditoria" element={<Auditoria />} />
           <Route element={<RotaProtegida permissao="efetivo.gerenciar_efetivo" />}>
             <Route path="escala" element={<Escala />} />
+            <Route path="importar-escala" element={<ImportarEscala />} />
             <Route path="motivos-ausencia" element={<MotivosAusencia />} />
             <Route path="tvs" element={<Tvs />} />
           </Route>

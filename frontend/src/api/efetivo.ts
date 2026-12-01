@@ -6,10 +6,12 @@ import type {
   CadeteEfetivo,
   Controle,
   EscalaItem,
+  ImportacaoEscala,
   MotivoAusencia,
   MotivoGestao,
   PainelTv,
   PainelTvCriado,
+  ResultadoImportacaoEscala,
   Situacao,
   StatusControle,
   Turno,
@@ -160,6 +162,29 @@ export function useCriarTv() {
 export function useRevogarTv() {
   return useEscrita((id: number) =>
     api<PainelTv>(`/efetivo/gestao/tvs/${id}/revogar`, { method: "POST" }),
+  );
+}
+
+// Importação do PDF semanal
+
+export function usePreviaEscala() {
+  return useMutation({
+    mutationFn: (arquivo: File) => {
+      const formulario = new FormData();
+      formulario.append("arquivo", arquivo);
+      return api<ImportacaoEscala>("/efetivo/gestao/importacoes", {
+        method: "POST",
+        body: formulario,
+      });
+    },
+  });
+}
+
+export function useConfirmarEscala() {
+  return useEscrita((id: string) =>
+    api<ResultadoImportacaoEscala>(`/efetivo/gestao/importacoes/${id}/confirmar`, {
+      method: "POST",
+    }),
   );
 }
 

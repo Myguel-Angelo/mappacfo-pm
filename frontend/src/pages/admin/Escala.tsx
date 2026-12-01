@@ -1,5 +1,6 @@
-import { ChevronLeft, ChevronRight, Plus, Repeat, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileUp, Plus, Repeat, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 
 import {
@@ -89,7 +90,17 @@ export function Escala() {
 
   return (
     <>
-      <Titulo>Escala de serviço</Titulo>
+      <Titulo
+        acao={
+          <Button asChild variant="outline">
+            <Link to="/admin/importar-escala">
+              <FileUp aria-hidden /> Importar PDF da semana
+            </Link>
+          </Button>
+        }
+      >
+        Escala de serviço
+      </Titulo>
       <p className="mb-4 text-sm text-muted-foreground">
         Os cadetes de serviço em cada dia. A semana vem do PDF da P/1; aqui ficam as trocas e as
         correções. O controle direto do efetivo aparece para quem está escalado como CAD de Dia ou

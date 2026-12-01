@@ -1,15 +1,24 @@
 from datetime import timedelta
+from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Prefetch
 from django.shortcuts import get_object_or_404
-from ninja import Query, Router, Status
+from ninja import File, Query, Router, Status
+from ninja.files import UploadedFile
 
 from core.erros import SemPermissao
 from core.permissoes import exigir
 from core.schemas import ErroOut
-from efetivo import gestao, services
-from efetivo.models import Ausencia, ControleEfetivo, Escala, MotivoAusencia, PainelTV
+from efetivo import gestao, importacao, services
+from efetivo.models import (
+    Ausencia,
+    ControleEfetivo,
+    Escala,
+    ImportacaoEscala,
+    MotivoAusencia,
+    PainelTV,
+)
 from efetivo.schemas import (
     CadeteEfetivoOut,
     ControleFiltros,
@@ -19,6 +28,7 @@ from efetivo.schemas import (
     EscalaFiltros,
     EscalaIn,
     EscalaOut,
+    ImportacaoEscalaOut,
     MotivoEditarIn,
     MotivoGestaoOut,
     MotivoIn,
@@ -27,6 +37,7 @@ from efetivo.schemas import (
     PainelTvIn,
     PainelTvOut,
     RejeitarIn,
+    ResultadoImportacaoEscalaOut,
     SituacaoOut,
 )
 
@@ -231,3 +242,37 @@ def gestao_revogar_tv(request, painel_id: int):
     _gestor(request)
     gestao.revogar_painel_tv(request.user, get_object_or_404(PainelTV, pk=painel_id))
     return _paineis().get(pk=painel_id)
+
+
+# Importação da escala (PDF semanal)
+
+
+def _previa(previa: ImportacaoEscala) -> dict:
+    return {
+        "id": previa.id,
+        "nome_arquivo": previa.nome_arquivo,
+        "data_inicio": previa.data_inicio,
+        "data_fim": previa.data_fim,
+        "expira_em": previa.expira_em,
+        "linhas": previa.linhas,
+        "totais": importacao.totais(previa.linhas),
+        "existentes": importacao.existentes(previa),
+    }
+
+
+@router.post("/gestao/importacoes", response={201: ImportacaoEscalaOut, **ERROS})
+def gestao_previa_escala(request, arquivo: File[UploadedFile]):
+    previa = importacao.criar_previa(
+        request.user, arquivo.name or "escala.pdf", arquivo.read(importacao.TAMANHO_MAXIMO + 1)
+    )
+    return Status(201, _previa(previa))
+
+
+@router.post(
+    "/gestao/importacoes/{importacao_id}/confirmar",
+    response={200: ResultadoImportacaoEscalaOut, **ERROS},
+)
+def gestao_confirmar_escala(request, importacao_id: UUID):
+    _gestor(request)
+    previa = get_object_or_404(ImportacaoEscala, pk=importacao_id)
+    return importacao.confirmar(request.user, previa)
