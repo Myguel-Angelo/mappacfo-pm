@@ -7,7 +7,8 @@ import { Carregando, ErroCarregar } from "@/components/estados";
 import { Button } from "@/components/ui/button";
 
 type Props = {
-  permissao?: Permissao;
+  /** Uma permissão, ou uma lista (basta ter qualquer uma). */
+  permissao?: Permissao | Permissao[];
   children?: React.ReactNode;
 };
 
@@ -39,7 +40,10 @@ export function RotaProtegida({ permissao, children }: Props) {
   if (usuario.deve_trocar_senha && pathname !== "/trocar-senha") {
     return <Navigate to="/trocar-senha" replace />;
   }
-  if (permissao && !temPermissao(usuario, permissao)) return <SemAcesso />;
+  const exigidas = permissao === undefined ? [] : [permissao].flat();
+  if (exigidas.length > 0 && !exigidas.some((p) => temPermissao(usuario, p))) {
+    return <SemAcesso />;
+  }
 
   return children ?? <Outlet />;
 }

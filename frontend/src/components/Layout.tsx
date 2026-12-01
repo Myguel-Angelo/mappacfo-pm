@@ -1,6 +1,7 @@
 import {
   BookOpen,
   ChevronDown,
+  ClipboardList,
   FolderOpen,
   FileCheck,
   FileText,
@@ -27,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { veEfetivo } from "@/lib/efetivo";
 
 type ItemMenu = {
   rota: string;
@@ -54,6 +56,8 @@ const MENU: ItemMenu[] = [
     visivel: (usuario) => usuario.turma !== null || temPermissao(usuario, "anotacoes.exportar"),
   },
   { rota: "/cadetes", rotulo: "Cadetes", icone: Users, permissao: "anotacoes.anotar" },
+  // Cadete antigo (controla) ou administrador do efetivo (gerencia).
+  { rota: "/efetivo", rotulo: "Efetivo", icone: ClipboardList, visivel: veEfetivo },
   { rota: "/despachar", rotulo: "Anotações", icone: FileText, permissao: "anotacoes.despachar" },
   {
     rota: "/despachadas",
