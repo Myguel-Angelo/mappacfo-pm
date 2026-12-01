@@ -136,3 +136,77 @@ def test_retorno_amanha_vale(antigo, motivo):
         antigo, "indireto", [fora(UsuarioFactory(cadete=True), motivo, retorno=amanha)]
     )
     assert controle.ausencias.get().retorno == amanha
+
+
+# Confirmar e rejeitar
+
+
+@pytest.fixture
+def admin_efetivo():
+    return UsuarioFactory(grupo="Administrador")
+
+
+def test_escalado_confirma_e_a_lista_passa_a_valer(cad_de_dia, antigo, motivo):
+    cadete = UsuarioFactory(cadete=True)
+    indireto = services.registrar_controle(antigo, "indireto", [fora(cadete, motivo)])
+
+    services.confirmar_controle(cad_de_dia, indireto)
+
+    indireto.refresh_from_db()
+    assert (indireto.status, indireto.decidido_por) == ("aplicado", cad_de_dia)
+    assert indireto.aplicado_em is not None
+    assert [a.cadete for a in services.ausencias_vigentes()] == [cadete]
+
+
+def test_administrador_confirma(admin_efetivo, antigo):
+    indireto = services.registrar_controle(antigo, "indireto", [])
+    assert services.confirmar_controle(admin_efetivo, indireto).status == "aplicado"
+
+
+def test_quem_nao_esta_escalado_nao_decide(antigo):
+    indireto = services.registrar_controle(antigo, "indireto", [])
+    outro_antigo = UsuarioFactory(cadete=True, perms=[PERM])
+    with pytest.raises(SemPermissao):
+        services.confirmar_controle(outro_antigo, indireto)
+
+
+def test_autor_nao_decide_o_proprio(cad_de_dia):
+    indireto = services.registrar_controle(cad_de_dia, "indireto", [])
+    with pytest.raises(RegraViolada, match="próprio"):
+        services.confirmar_controle(cad_de_dia, indireto)
+
+
+def test_rejeitar_exige_motivo_e_nao_muda_a_situacao(cad_de_dia, antigo, motivo):
+    indireto = services.registrar_controle(
+        antigo, "indireto", [fora(UsuarioFactory(cadete=True), motivo)]
+    )
+    with pytest.raises(RegraViolada, match="motivo"):
+        services.rejeitar_controle(cad_de_dia, indireto, "  ")
+
+    services.rejeitar_controle(cad_de_dia, indireto, "Lista errada")
+
+    indireto.refresh_from_db()
+    assert (indireto.status, indireto.motivo_rejeicao) == ("rejeitado", "Lista errada")
+    assert list(services.ausencias_vigentes()) == []
+
+
+def test_so_pendente_pode_ser_decidido(cad_de_dia, admin_efetivo, antigo):
+    indireto = services.registrar_controle(antigo, "indireto", [])
+    services.rejeitar_controle(cad_de_dia, indireto, "Lista errada")
+    with pytest.raises(RegraViolada, match="já foi decidido"):
+        services.confirmar_controle(admin_efetivo, indireto)
+
+
+def test_indireto_superado_nao_pode_ser_confirmado(cad_de_dia, admin_efetivo, antigo):
+    indireto = services.registrar_controle(antigo, "indireto", [])
+    services.registrar_controle(cad_de_dia, "direto", [])
+    with pytest.raises(RegraViolada, match="mais recente"):
+        services.confirmar_controle(admin_efetivo, indireto)
+
+
+def test_confirmar_supera_pendentes_mais_antigos(admin_efetivo, antigo):
+    velho = services.registrar_controle(antigo, "indireto", [])
+    novo = services.registrar_controle(UsuarioFactory(cadete=True, perms=[PERM]), "indireto", [])
+    services.confirmar_controle(admin_efetivo, novo)
+    velho.refresh_from_db()
+    assert velho.status == "superado"

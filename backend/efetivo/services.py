@@ -242,3 +242,46 @@ def registrar_controle(usuario, tipo: str, ausencias: list[AusenciaIn]) -> Contr
     for ausencia in validas:  # create() um a um: bulk_create não grava o histórico
         Ausencia.objects.create(controle=controle, **ausencia)
     return controle
+
+
+def _decidir(usuario, controle) -> ControleEfetivo:
+    if not pode_decidir(usuario):
+        raise SemPermissao
+    _travar_controles()
+    controle = ControleEfetivo.objects.select_for_update().get(pk=controle.pk)
+    if controle.feito_por_id == usuario.pk:
+        raise RegraViolada("Você não pode decidir o próprio controle; peça a outro escalado.")
+    if controle.status == Status.SUPERADO:
+        raise RegraViolada("Já houve um controle mais recente; faça um novo.")
+    if controle.status != Status.PENDENTE:
+        raise RegraViolada("Este controle já foi decidido.")
+    return controle
+
+
+@transaction.atomic
+def confirmar_controle(usuario, controle) -> ControleEfetivo:
+    """Pode confirmar o administrador do efetivo ou quem faz o direto agora. A lista do
+    indireto passa a valer, e os pendentes mais antigos que ele ficam superados."""
+    controle = _decidir(usuario, controle)
+    agora = timezone.now()
+    controle.status = Status.APLICADO
+    controle.aplicado_em = agora
+    controle.decidido_por = usuario
+    controle.decidido_em = agora
+    controle.save(update_fields=["status", "aplicado_em", "decidido_por", "decidido_em"])
+    _superar_pendentes(controle.feito_em, exceto=controle)
+    return controle
+
+
+@transaction.atomic
+def rejeitar_controle(usuario, controle, motivo: str) -> ControleEfetivo:
+    motivo = " ".join(motivo.split())
+    if not motivo:
+        raise RegraViolada("Informe o motivo da rejeição.")
+    controle = _decidir(usuario, controle)
+    controle.status = Status.REJEITADO
+    controle.motivo_rejeicao = motivo
+    controle.decidido_por = usuario
+    controle.decidido_em = timezone.now()
+    controle.save(update_fields=["status", "motivo_rejeicao", "decidido_por", "decidido_em"])
+    return controle
