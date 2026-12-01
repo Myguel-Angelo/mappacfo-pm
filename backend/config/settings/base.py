@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "anotacoes",
     "mappas",
     "administracao",
+    "efetivo",
 ]
 
 AUTH_USER_MODEL = "contas.Usuario"
@@ -139,6 +140,16 @@ LANGUAGE_CODE = "pt-br"
 TIME_ZONE = "America/Sao_Paulo"
 USE_I18N = True
 USE_TZ = True
+
+
+# Controle do efetivo
+# O serviço vai de uma passagem à seguinte: antes desta hora ainda é o serviço do dia anterior.
+# A escala diz 1º QTU das 07h às 19h e 2º QTU das 19h às 07h.
+EFETIVO_HORA_PASSAGEM = env.int("EFETIVO_HORA_PASSAGEM", default=7)
+# Funções da escala que fazem o controle direto (comparadas sem acento, caixa e espaço).
+EFETIVO_FUNCOES_CONTROLE_DIRETO = env.list(
+    "EFETIVO_FUNCOES_CONTROLE_DIRETO", default=["CAD de Dia", "AUX de Oficial"]
+)
 
 
 # Arquivos privados (o mappa): volume próprio, fora do MEDIA_ROOT, nunca servido pelo proxy.

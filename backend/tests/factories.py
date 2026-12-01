@@ -86,3 +86,24 @@ class DespachoFactory(DjangoModelFactory):
     punicao = factory.SubFactory(TipoPunicaoFactory)
     data_cumprimento = factory.LazyFunction(lambda: timezone.localdate() + timedelta(days=1))
     despachado_por = factory.SubFactory(UsuarioFactory, comandante=True)
+
+
+# Controle do efetivo
+
+
+class MotivoAusenciaFactory(DjangoModelFactory):
+    class Meta:
+        model = "efetivo.MotivoAusencia"
+        django_get_or_create = ["nome"]
+
+    nome = "Doença"
+
+
+class EscalaFactory(DjangoModelFactory):
+    class Meta:
+        model = "efetivo.Escala"
+
+    data = factory.LazyFunction(timezone.localdate)
+    cadete = factory.SubFactory(UsuarioFactory, cadete=True)
+    funcao = "CAD de Dia"
+    turno = "24h"
