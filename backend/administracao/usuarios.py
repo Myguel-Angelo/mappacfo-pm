@@ -15,6 +15,7 @@ from django.db import connection, transaction
 from django.db.models import Q
 
 from contas import nome_guerra as ng
+from contas import numerica as num
 from contas.models import GRUPO_CADETE, Turma
 from core.erros import RegraViolada
 from core.permissoes import exigir
@@ -127,7 +128,7 @@ def criar_usuario(
 ) -> tuple:
     """Devolve (usuario, senha_temporaria)."""
     exigir(admin, PERMISSAO)
-    numerica, nome, email = numerica.strip(), nome.strip(), email.strip()
+    numerica, nome, email = num.limpar(numerica), nome.strip(), email.strip()
     _validar(numerica, nome, email, grupos)
     nome_guerra = validar_nome_guerra(nome_guerra)
     if Usuario.objects.filter(numerica__iexact=numerica).exists():

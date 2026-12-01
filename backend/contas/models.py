@@ -3,6 +3,7 @@ from django.db import models
 from simple_history.models import HistoricalRecords
 
 from contas import nome_guerra as ng
+from contas import numerica as num
 
 
 class Turma(models.Model):
@@ -104,6 +105,7 @@ class Usuario(AbstractUser):
         return f"{self.numerica} — {self.nome}"
 
     def save(self, *args, **kwargs):
+        self.numerica = num.limpar(self.numerica)
         self.nome_guerra = ng.limpar(self.nome_guerra)
         self.chave_login = ng.chave(self.nome_guerra) or None
         campos = kwargs.get("update_fields")
