@@ -721,6 +721,115 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/efetivo/situacao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Situacao */
+        get: operations["efetivo_api_situacao"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/efetivo/cadetes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Cadetes
+         * @description Cadetes ativos de turmas ativas, para montar o formulário do controle.
+         */
+        get: operations["efetivo_api_listar_cadetes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/efetivo/motivos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar Motivos */
+        get: operations["efetivo_api_listar_motivos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/efetivo/controles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Controles
+         * @description Os mais recentes primeiro (até 50). Quem decide vê todos; os demais, os próprios.
+         */
+        get: operations["efetivo_api_listar_controles"];
+        put?: never;
+        /** Registrar Controle */
+        post: operations["efetivo_api_registrar_controle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/efetivo/controles/{controle_id}/confirmar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirmar Controle */
+        post: operations["efetivo_api_confirmar_controle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/efetivo/controles/{controle_id}/rejeitar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rejeitar Controle */
+        post: operations["efetivo_api_rejeitar_controle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1370,6 +1479,168 @@ export interface components {
             ultima_em: string;
             /** Bloqueado */
             bloqueado: boolean;
+        };
+        /** AusenciaOut */
+        AusenciaOut: {
+            cadete: components["schemas"]["CadeteEfetivoOut"];
+            motivo: components["schemas"]["MotivoOut"];
+            /** Local */
+            local: string;
+            /** Retorno */
+            retorno: string | null;
+        };
+        /** CadeteEfetivoOut */
+        CadeteEfetivoOut: {
+            /** Id */
+            id: number;
+            /** Numerica */
+            numerica: string;
+            /** Nome */
+            nome: string;
+            /** Nome Guerra */
+            nome_guerra: string;
+            turma: components["schemas"]["TurmaCurtaOut"];
+        };
+        /** EscaladoOut */
+        EscaladoOut: {
+            cadete: components["schemas"]["PessoaCurtaOut"];
+            /** Funcao */
+            funcao: string;
+            turno: components["schemas"]["Turno"];
+        };
+        /** MotivoOut */
+        MotivoOut: {
+            /** Id */
+            id: number;
+            /** Nome */
+            nome: string;
+        };
+        /** PessoaCurtaOut */
+        PessoaCurtaOut: {
+            /** Id */
+            id: number;
+            /** Numerica */
+            numerica: string;
+            /** Nome Guerra */
+            nome_guerra: string;
+        };
+        /** SituacaoOut */
+        SituacaoOut: {
+            /** Atualizado Em */
+            atualizado_em: string | null;
+            /** Turmas */
+            turmas: components["schemas"]["TurmaEfetivoOut"][];
+            total: components["schemas"]["TotalOut"];
+            /**
+             * Dia Servico
+             * Format: date
+             */
+            dia_servico: string;
+            /** Pode Direto */
+            pode_direto: boolean;
+            /** Pode Decidir */
+            pode_decidir: boolean;
+            /** Pendentes */
+            pendentes: number;
+            /** Escalados */
+            escalados: components["schemas"]["EscaladoOut"][];
+        };
+        /** TotalOut */
+        TotalOut: {
+            /** Efetivo */
+            efetivo: number;
+            /** Presentes */
+            presentes: number;
+            /** Ausentes */
+            ausentes: number;
+        };
+        /** TurmaCurtaOut */
+        TurmaCurtaOut: {
+            /** Id */
+            id: number;
+            /** Nome */
+            nome: string;
+        };
+        /** TurmaEfetivoOut */
+        TurmaEfetivoOut: {
+            /** Id */
+            id: number;
+            /** Nome */
+            nome: string;
+            /** Efetivo */
+            efetivo: number;
+            /** Presentes */
+            presentes: number;
+            /** Ausentes */
+            ausentes: components["schemas"]["AusenciaOut"][];
+        };
+        /**
+         * Turno
+         * @enum {string}
+         */
+        Turno: "24h" | "1qtu" | "2qtu" | "sobreaviso" | "outro";
+        /** ControleFiltros */
+        ControleFiltros: {
+            status?: components["schemas"]["StatusControle"] | null;
+        };
+        /**
+         * StatusControle
+         * @enum {string}
+         */
+        StatusControle: "aplicado" | "pendente" | "rejeitado" | "superado";
+        /** ControleOut */
+        ControleOut: {
+            /** Id */
+            id: number;
+            tipo: components["schemas"]["TipoControle"];
+            status: components["schemas"]["StatusControle"];
+            feito_por: components["schemas"]["PessoaCurtaOut"];
+            /**
+             * Feito Em
+             * Format: date-time
+             */
+            feito_em: string;
+            /**
+             * Dia Servico
+             * Format: date
+             */
+            dia_servico: string;
+            decidido_por: components["schemas"]["PessoaCurtaOut"] | null;
+            /** Decidido Em */
+            decidido_em: string | null;
+            /** Motivo Rejeicao */
+            motivo_rejeicao: string;
+            /** Aplicado Em */
+            aplicado_em: string | null;
+            /** Ausencias */
+            ausencias: components["schemas"]["AusenciaOut"][];
+        };
+        /**
+         * TipoControle
+         * @enum {string}
+         */
+        TipoControle: "direto" | "indireto";
+        /** AusenciaIn */
+        AusenciaIn: {
+            /** Cadete Id */
+            cadete_id: number;
+            /** Motivo Id */
+            motivo_id: number;
+            /** Local */
+            local: string;
+            /** Retorno */
+            retorno?: string | null;
+        };
+        /** ControleIn */
+        ControleIn: {
+            tipo: components["schemas"]["TipoControle"];
+            /** Ausencias */
+            ausencias: components["schemas"]["AusenciaIn"][];
+        };
+        /** RejeitarIn */
+        RejeitarIn: {
+            /** Motivo */
+            motivo: string;
         };
     };
     responses: never;
@@ -3232,6 +3503,277 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminQuantidadeOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_situacao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SituacaoOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_listar_cadetes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CadeteEfetivoOut"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_listar_motivos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MotivoOut"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_listar_controles: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["StatusControle"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControleOut"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_registrar_controle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ControleIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControleOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_confirmar_controle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                controle_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControleOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_rejeitar_controle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                controle_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejeitarIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControleOut"];
                 };
             };
             /** @description Bad Request */
