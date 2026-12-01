@@ -6,22 +6,30 @@ sozinha nos dias seguintes e expira sozinha no retorno.
 """
 
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import connection, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
 from contas import nome_guerra as ng
 from contas.models import GRUPO_CADETE, Turma
-from efetivo.models import Ausencia, ControleEfetivo, Escala
+from core.erros import RegraViolada, SemPermissao
+from core.permissoes import exigir
+from efetivo.models import Ausencia, ControleEfetivo, Escala, MotivoAusencia
 
 Usuario = get_user_model()
 Status = ControleEfetivo.Status
 
 PERM_CONTROLAR = "efetivo.controlar_efetivo"
 PERM_GERENCIAR = "efetivo.gerenciar_efetivo"
+
+# Chave do pg_advisory_xact_lock que serializa quem aplica controles: dois cadetes enviando
+# ao mesmo tempo não podem, os dois, se achar o último.
+_TRAVA_CONTROLE = 6_000_003
 
 
 # Dia de serviço e escala
@@ -145,3 +153,92 @@ def resumo(hoje: date | None = None) -> dict:
         "turmas": linhas,
         "total": {"efetivo": efetivo, "presentes": efetivo - ausentes, "ausentes": ausentes},
     }
+
+
+# Registrar, confirmar e rejeitar
+
+
+@dataclass(frozen=True)
+class AusenciaIn:
+    cadete_id: int
+    motivo_id: int
+    local: str
+    retorno: date | None = None
+
+
+def _travar_controles():
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_TRAVA_CONTROLE])
+
+
+def _validar_ausencias(ausencias: list[AusenciaIn], hoje: date) -> list[dict]:
+    ids = [a.cadete_id for a in ausencias]
+    if len(ids) != len(set(ids)):
+        raise RegraViolada("O mesmo cadete aparece mais de uma vez na lista.")
+    cadetes = {c.pk: c for c in Usuario.objects.cadetes().filter(pk__in=ids, turma__ativa=True)}
+    if len(cadetes) != len(ids):
+        raise RegraViolada("A lista tem alguém que não é cadete ativo de uma turma ativa.")
+    motivos = {m.pk: m for m in MotivoAusencia.objects.filter(ativo=True)}
+
+    validas = []
+    for a in ausencias:
+        cadete = cadetes[a.cadete_id]
+        motivo = motivos.get(a.motivo_id)
+        if motivo is None:
+            raise RegraViolada(f"Motivo inválido ou desativado para {cadete.nome_guerra}.")
+        local = " ".join(a.local.split())
+        if not local:
+            raise RegraViolada(f"Informe onde está o cadete {cadete.nome_guerra}.")
+        if len(local) > 120:
+            raise RegraViolada("O local pode ter até 120 caracteres.")
+        if a.retorno is not None and a.retorno <= hoje:
+            raise RegraViolada(
+                f"O retorno de {cadete.nome_guerra} deve ser depois de hoje "
+                "(deixe vazio se não houver previsão)."
+            )
+        validas.append({"cadete": cadete, "motivo": motivo, "local": local, "retorno": a.retorno})
+    return validas
+
+
+def _superar_pendentes(antes_de: datetime, exceto: ControleEfetivo | None = None):
+    """Indiretos feitos antes de um controle que acabou de ser aplicado têm a lista velha:
+    confirmá-los sobrescreveria uma conferência mais nova."""
+    pendentes = ControleEfetivo.objects.filter(status=Status.PENDENTE, feito_em__lt=antes_de)
+    if exceto is not None:
+        pendentes = pendentes.exclude(pk=exceto.pk)
+    for controle in pendentes:  # save() um a um: cada mudança entra no histórico
+        controle.status = Status.SUPERADO
+        controle._change_reason = "Houve um controle mais recente"
+        controle.save(update_fields=["status"])
+
+
+@transaction.atomic
+def registrar_controle(usuario, tipo: str, ausencias: list[AusenciaIn]) -> ControleEfetivo:
+    """Uma conferência completa: `ausencias` é a lista de todos os ausentes agora (vazia =
+    todos presentes). Direto vale na hora; indireto fica pendente."""
+    exigir(usuario, PERM_CONTROLAR)
+    if tipo not in ControleEfetivo.Tipo.values:
+        raise RegraViolada("Tipo de controle inválido.")
+    agora = timezone.now()
+    dia = dia_de_servico(agora)
+    if tipo == ControleEfetivo.Tipo.DIRETO and not pode_controle_direto(usuario, dia):
+        raise SemPermissao
+    validas = _validar_ausencias(ausencias, timezone.localdate(agora))
+
+    if tipo == ControleEfetivo.Tipo.DIRETO:
+        _travar_controles()
+        controle = ControleEfetivo.objects.create(
+            feito_por=usuario,
+            dia_servico=dia,
+            tipo=tipo,
+            status=Status.APLICADO,
+            aplicado_em=timezone.now(),
+        )
+        _superar_pendentes(controle.feito_em, exceto=controle)
+    else:
+        controle = ControleEfetivo.objects.create(
+            feito_por=usuario, dia_servico=dia, tipo=tipo, status=Status.PENDENTE
+        )
+    for ausencia in validas:  # create() um a um: bulk_create não grava o histórico
+        Ausencia.objects.create(controle=controle, **ausencia)
+    return controle
