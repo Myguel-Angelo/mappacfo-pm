@@ -1,4 +1,4 @@
-import { Expand } from "lucide-react";
+import { Expand, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 
@@ -7,39 +7,37 @@ import { NaoEncontrado } from "@/api/erros";
 import type { TvEfetivo as Dados } from "@/api/tipos";
 import brasao from "@/assets/brasao-apmgd.webp";
 import { formatarHora } from "@/lib/efetivo";
-import { hojeIso, somarDias } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
-// Tela da TV: sem menu, sem login, feita para 1080p vista de longe. Nunca rola. Se a consulta
-// falha, os últimos dados ficam na tela com um aviso.
+// Tela da TV: sem menu, sem login, para 1080p vista de longe. Uma página por turma, trocando
+// a cada 30 s: a grade dos cadetes em ordem de numérica, cada um com os últimos dias. Nunca
+// rola. Se a consulta falha, os últimos dados ficam na tela com um aviso.
 
-// Uma cor por turma, na ordem em que aparecem (CFO 1, CFO 2, CFO 3...). Verde e vermelho
-// ficam de fora: são de presentes e ausentes.
+export const SEGUNDOS_POR_TURMA = 30;
+
+// Uma cor por turma, na ordem em que aparecem. Verde e vermelho ficam de fora: são de
+// presentes e ausentes.
 const CORES_TURMA = [
-  { faixa: "from-sky-500 to-sky-700", borda: "border-sky-400/50", texto: "text-sky-300" },
-  {
-    faixa: "from-violet-500 to-violet-700",
-    borda: "border-violet-400/50",
-    texto: "text-violet-300",
-  },
-  { faixa: "from-amber-400 to-amber-600", borda: "border-amber-300/50", texto: "text-amber-200" },
-  { faixa: "from-teal-500 to-teal-700", borda: "border-teal-400/50", texto: "text-teal-300" },
-  { faixa: "from-pink-500 to-pink-700", borda: "border-pink-400/50", texto: "text-pink-300" },
+  "from-sky-500 to-sky-700",
+  "from-violet-500 to-violet-700",
+  "from-amber-400 to-amber-600",
+  "from-teal-500 to-teal-700",
+  "from-pink-500 to-pink-700",
 ];
 
 // Cada motivo com a sua cor; os cadastrados depois pegam uma da reserva pelo nome.
 const CORES_MOTIVO: Record<string, string> = {
-  UPA: "bg-red-500/90 text-white",
-  Hospitalar: "bg-rose-600/90 text-white",
-  "Atestado médico": "bg-orange-500/90 text-white",
-  Doença: "bg-yellow-400/90 text-slate-950",
-  Outro: "bg-slate-500/90 text-white",
+  UPA: "bg-red-500 text-white",
+  Hospitalar: "bg-rose-600 text-white",
+  "Atestado médico": "bg-orange-500 text-white",
+  Doença: "bg-yellow-400 text-slate-950",
+  Outro: "bg-slate-500 text-white",
 };
 const RESERVA_MOTIVO = [
-  "bg-cyan-500/90 text-slate-950",
-  "bg-fuchsia-500/90 text-white",
-  "bg-lime-400/90 text-slate-950",
-  "bg-indigo-500/90 text-white",
+  "bg-cyan-500 text-slate-950",
+  "bg-fuchsia-500 text-white",
+  "bg-lime-400 text-slate-950",
+  "bg-indigo-500 text-white",
 ];
 
 function corDoMotivo(motivo: string) {
@@ -48,19 +46,11 @@ function corDoMotivo(motivo: string) {
   return RESERVA_MOTIVO[soma % RESERVA_MOTIVO.length];
 }
 
-/** "hoje às 20:22", "ontem às 20:22" ou "05/12 às 20:22". */
-function quando(iso: string) {
-  const data = new Date(iso);
-  const dia = `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, "0")}-${String(data.getDate()).padStart(2, "0")}`;
-  const hoje = hojeIso();
-  const prefixo =
-    dia === hoje
-      ? "hoje"
-      : dia === somarDias(hoje, -1)
-        ? "ontem"
-        : `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
-  return `${prefixo} às ${formatarHora(iso)}`;
-}
+const COR_ESTADO = {
+  presente: "bg-emerald-400",
+  ausente: "bg-red-500",
+  sem_registro: "bg-slate-600",
+} as const;
 
 /** Mantém a tela acesa (Screen Wake Lock), pedindo de novo quando a aba volta a aparecer. */
 function useTelaAcesa() {
@@ -105,11 +95,26 @@ function useRelogio() {
   return agora;
 }
 
+/** Qual turma está na tela: troca a cada SEGUNDOS_POR_TURMA. */
+function useRodizio(quantidade: number) {
+  const [indice, setIndice] = useState(0);
+  useEffect(() => {
+    if (quantidade <= 1) return;
+    const id = setInterval(
+      () => setIndice((atual) => (atual + 1) % quantidade),
+      SEGUNDOS_POR_TURMA * 1000,
+    );
+    return () => clearInterval(id);
+  }, [quantidade]);
+  return quantidade ? indice % quantidade : 0;
+}
+
 export function TvEfetivo() {
   const { chave = "" } = useParams();
   const consulta = useTvEfetivo(chave);
   const tela = useTelaCheia();
   const agora = useRelogio();
+  const indice = useRodizio(consulta.data?.turmas.length ?? 0);
   useTelaAcesa();
 
   if (consulta.error instanceof NaoEncontrado) {
@@ -134,22 +139,29 @@ export function TvEfetivo() {
     );
   }
 
+  const dados = consulta.data;
+  const turma = dados.turmas[indice];
   return (
     <Fundo>
-      <Cabecalho
-        dados={consulta.data}
-        agora={agora}
-        telaCheia={tela.cheia}
-        onTelaCheia={tela.entrar}
-      />
+      <Cabecalho dados={dados} agora={agora} telaCheia={tela.cheia} onTelaCheia={tela.entrar} />
       {consulta.isError && (
         <output className="block bg-amber-400 px-8 py-2 text-2xl font-bold text-slate-950">
           Sem conexão desde {formatarHora(new Date(consulta.errorUpdatedAt).toISOString())}:
           mostrando os dados das {formatarHora(new Date(consulta.dataUpdatedAt).toISOString())}.
         </output>
       )}
-      <Turmas dados={consulta.data} />
-      <Rodape dados={consulta.data} />
+      {turma ? (
+        <PaginaDaTurma
+          key={`${turma.nome}-${indice}`}
+          turma={turma}
+          cor={CORES_TURMA[indice % CORES_TURMA.length]}
+          pagina={indice + 1}
+          paginas={dados.turmas.length}
+        />
+      ) : (
+        <p className="m-auto text-4xl text-slate-200">Nenhum cadete no efetivo.</p>
+      )}
+      <Rodape dados={dados} />
     </Fundo>
   );
 }
@@ -175,16 +187,27 @@ function Cabecalho({
 }) {
   return (
     <header className="flex items-center gap-5 border-b border-white/10 bg-[#12384f]/80 px-8 py-3 shadow-lg">
-      <img src={brasao} alt="" className="h-16 w-auto" />
+      <img src={brasao} alt="" className="h-14 w-auto" />
       <div className="mr-auto">
-        <h1 className="text-4xl font-black tracking-wide">EFETIVO DOS CADETES</h1>
-        <p className="text-xl text-sky-200">{dados.nome_tv}</p>
+        <h1 className="text-3xl font-black tracking-wide">EFETIVO DOS CADETES</h1>
+        <p className="text-lg text-sky-200">{dados.nome_tv}</p>
       </div>
-      <p className="text-right text-2xl text-sky-100">
-        <span className="block text-base tracking-wide text-sky-300 uppercase">
-          Último controle
-        </span>
-        {dados.atualizado_em ? quando(dados.atualizado_em) : "nenhum ainda"}
+      <p
+        className={cn(
+          "rounded-lg px-4 py-2 text-right text-xl",
+          dados.atualizado_em ? "text-sky-100" : "bg-amber-400 font-bold text-slate-950",
+        )}
+      >
+        {dados.atualizado_em ? (
+          <>
+            <span className="block text-sm tracking-wide text-sky-300 uppercase">
+              Chamada de hoje
+            </span>
+            feita às {formatarHora(dados.atualizado_em)}
+          </>
+        ) : (
+          "Chamada de hoje ainda não feita"
+        )}
       </p>
       <p className="rounded-xl bg-white/10 px-5 py-2 text-5xl font-black tabular-nums">
         {formatarHora(agora.toISOString())}
@@ -202,99 +225,119 @@ function Cabecalho({
   );
 }
 
-function Numero({ rotulo, valor, cor }: { rotulo: string; valor: number; cor: string }) {
+function PaginaDaTurma({
+  turma,
+  cor,
+  pagina,
+  paginas,
+}: {
+  turma: Dados["turmas"][number];
+  cor: string;
+  pagina: number;
+  paginas: number;
+}) {
+  const colunas = turma.cadetes.length > 50 ? 12 : turma.cadetes.length > 40 ? 10 : 8;
+  const linhas = Math.max(Math.ceil(turma.cadetes.length / colunas), 1);
   return (
-    <div className="flex flex-col items-center">
-      <span className={cn("leading-none font-black tabular-nums", cor)}>{valor}</span>
-      <span className="mt-1 text-[0.32em] font-bold tracking-wide text-slate-300 uppercase">
-        {rotulo}
-      </span>
-    </div>
-  );
-}
-
-function Turmas({ dados }: { dados: Dados }) {
-  const colunas = Math.min(Math.max(dados.turmas.length, 1), 4);
-  return (
-    <main
-      className="grid min-h-0 flex-1 gap-5 p-6"
-      style={{ gridTemplateColumns: `repeat(${colunas}, minmax(0, 1fr))` }}
-    >
-      {dados.turmas.map((turma, i) => {
-        const cor = CORES_TURMA[i % CORES_TURMA.length];
-        const muitos = turma.ausentes.length > 8;
-        return (
-          <section
-            key={turma.nome}
+    <main className="flex min-h-0 flex-1 flex-col">
+      <div className={cn("relative flex items-center gap-10 bg-gradient-to-r px-8 py-3", cor)}>
+        <h2 className="text-6xl font-black tracking-wide">{turma.nome}</h2>
+        <span className="text-4xl">
+          <strong>{turma.efetivo}</strong> efetivo
+        </span>
+        <span className="text-4xl">
+          <strong className="text-emerald-200">{turma.presentes}</strong> presentes
+        </span>
+        <span className="text-4xl">
+          <strong className={turma.ausentes ? "text-red-200" : ""}>{turma.ausentes}</strong>{" "}
+          ausentes
+        </span>
+        <span className="ml-auto flex gap-2" aria-label={`Turma ${pagina} de ${paginas}`}>
+          {Array.from({ length: paginas }, (_, i) => (
+            <span
+              key={i}
+              className={cn("size-4 rounded-full", i + 1 === pagina ? "bg-white" : "bg-white/40")}
+            />
+          ))}
+        </span>
+        {paginas > 1 && (
+          <span
+            className="absolute bottom-0 left-0 h-1.5 bg-white/80"
+            style={{ animation: `tv-progresso ${SEGUNDOS_POR_TURMA}s linear forwards` }}
+          />
+        )}
+      </div>
+      <ol
+        className="grid min-h-0 flex-1 gap-2 p-4"
+        style={{
+          gridTemplateColumns: `repeat(${colunas}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${linhas}, minmax(0, 1fr))`,
+        }}
+      >
+        {turma.cadetes.map((c) => (
+          <li
+            key={c.numerica}
             className={cn(
-              "flex min-h-0 flex-col overflow-hidden rounded-2xl border-2 bg-white/[0.06] shadow-xl",
-              turma.ausentes.length > 0 ? "border-red-400/60" : cor.borda,
+              "flex min-h-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border-2 px-2 py-1",
+              c.presente ? "border-white/10 bg-white/[0.06]" : "border-red-400 bg-red-950/60",
             )}
           >
-            <h2
+            <span
               className={cn(
-                "bg-gradient-to-r py-3 text-center text-5xl font-black tracking-wide",
-                cor.faixa,
+                "flex size-11 shrink-0 items-center justify-center rounded-full",
+                c.presente ? "bg-sky-400/20 text-sky-200" : "bg-red-500/30 text-red-200",
               )}
             >
-              {turma.nome}
-            </h2>
-            <div className="flex justify-around px-4 py-5 text-7xl">
-              <Numero rotulo="Efetivo" valor={turma.efetivo} cor="text-white" />
-              <Numero rotulo="Presentes" valor={turma.presentes} cor="text-emerald-400" />
-              <Numero
-                rotulo="Ausentes"
-                valor={turma.ausentes.length}
-                cor={turma.ausentes.length ? "text-red-400" : "text-slate-500"}
-              />
-            </div>
-            {turma.ausentes.length === 0 ? (
-              <p className={cn("mt-2 text-center text-3xl font-bold", cor.texto)}>
-                Todos presentes
-              </p>
-            ) : (
-              <ul
+              <UserRound className="size-7" aria-hidden />
+            </span>
+            <span className="w-full truncate text-center text-xl leading-tight font-bold">
+              {c.nome_guerra}
+            </span>
+            <span className="text-sm leading-none text-slate-300">{c.numerica}</span>
+            <span className="flex gap-1.5" aria-hidden>
+              {c.historico.map((estado, i) => (
+                <span key={i} className={cn("size-3.5 rounded-full", COR_ESTADO[estado])} />
+              ))}
+            </span>
+            {!c.presente && c.motivo && (
+              <span
                 className={cn(
-                  "min-h-0 flex-1 overflow-hidden border-t border-white/10 px-5 pt-4",
-                  muitos ? "columns-2 gap-4 text-2xl" : "text-3xl",
+                  "max-w-full truncate rounded-full px-2 text-sm font-bold",
+                  corDoMotivo(c.motivo),
                 )}
               >
-                {turma.ausentes.map((a) => (
-                  <li
-                    key={a.numerica}
-                    className="mb-3 flex break-inside-avoid flex-wrap items-center gap-x-3 gap-y-1"
-                  >
-                    <strong className="font-bold">{a.nome_guerra}</strong>
-                    <span
-                      className={cn(
-                        "rounded-full px-3 py-0.5 text-[0.7em] font-bold whitespace-nowrap",
-                        corDoMotivo(a.motivo),
-                      )}
-                    >
-                      {a.motivo}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+                {c.motivo}
+              </span>
             )}
-          </section>
-        );
-      })}
+          </li>
+        ))}
+      </ol>
     </main>
   );
 }
 
 function Rodape({ dados }: { dados: Dados }) {
   return (
-    <footer className="flex items-center justify-center gap-16 border-t border-white/10 bg-[#12384f]/80 px-8 py-4 text-6xl">
-      <span className="text-4xl font-black tracking-wide">TOTAL GERAL</span>
-      <Numero rotulo="Efetivo" valor={dados.total.efetivo} cor="text-white" />
-      <Numero rotulo="Presentes" valor={dados.total.presentes} cor="text-emerald-400" />
-      <Numero
-        rotulo="Ausentes"
-        valor={dados.total.ausentes}
-        cor={dados.total.ausentes ? "text-red-400" : "text-slate-500"}
-      />
+    <footer className="flex items-center justify-center gap-12 border-t border-white/10 bg-[#12384f]/80 px-8 py-2 text-3xl">
+      <span className="font-black tracking-wide">TOTAL GERAL</span>
+      <span>
+        <strong className="text-4xl">{dados.total.efetivo}</strong> efetivo
+      </span>
+      <span>
+        <strong className="text-4xl text-emerald-400">{dados.total.presentes}</strong> presentes
+      </span>
+      <span>
+        <strong className={cn("text-4xl", dados.total.ausentes ? "text-red-400" : "")}>
+          {dados.total.ausentes}
+        </strong>{" "}
+        ausentes
+      </span>
+      <span className="ml-8 flex items-center gap-3 text-lg text-slate-300">
+        <span className="size-3.5 rounded-full bg-emerald-400" /> presente
+        <span className="size-3.5 rounded-full bg-red-500" /> ausente
+        <span className="size-3.5 rounded-full bg-slate-600" /> sem chamada · últimos{" "}
+        {dados.dias_historico.length} dias
+      </span>
     </footer>
   );
 }

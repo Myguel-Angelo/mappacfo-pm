@@ -721,15 +721,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/efetivo/situacao": {
+    "/api/efetivo/painel": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Situacao */
-        get: operations["efetivo_api_situacao"];
+        /**
+         * Painel
+         * @description A ficha de um dia (padrão: o dia de serviço atual), por turma, com os últimos dias de
+         *     cada cadete.
+         */
+        get: operations["efetivo_api_painel"];
         put?: never;
         post?: never;
         delete?: never;
@@ -747,7 +751,7 @@ export interface paths {
         };
         /**
          * Listar Cadetes
-         * @description Cadetes ativos de turmas ativas, para montar o formulário do controle.
+         * @description Cadetes ativos de turmas ativas (formulários da escala).
          */
         get: operations["efetivo_api_listar_cadetes"];
         put?: never;
@@ -1683,26 +1687,25 @@ export interface components {
             /** Bloqueado */
             bloqueado: boolean;
         };
-        /** AusenciaOut */
-        AusenciaOut: {
-            cadete: components["schemas"]["CadeteEfetivoOut"];
-            motivo: components["schemas"]["MotivoOut"];
-            /** Local */
-            local: string;
-            /** Retorno */
-            retorno: string | null;
-        };
-        /** CadeteEfetivoOut */
-        CadeteEfetivoOut: {
+        /** CadetePainelOut */
+        CadetePainelOut: {
             /** Id */
             id: number;
             /** Numerica */
             numerica: string;
-            /** Nome */
-            nome: string;
             /** Nome Guerra */
             nome_guerra: string;
-            turma: components["schemas"]["TurmaCurtaOut"];
+            /** Nome */
+            nome: string;
+            /** Presente */
+            presente: boolean;
+            motivo: components["schemas"]["MotivoOut"] | null;
+            /** Local */
+            local: string;
+            /** Retorno */
+            retorno: string | null;
+            /** Historico */
+            historico: ("presente" | "ausente" | "sem_registro")[];
         };
         /** EscaladoOut */
         EscaladoOut: {
@@ -1718,6 +1721,37 @@ export interface components {
             /** Nome */
             nome: string;
         };
+        /** PainelOut */
+        PainelOut: {
+            /**
+             * Dia
+             * Format: date
+             */
+            dia: string;
+            /**
+             * Hoje
+             * Format: date
+             */
+            hoje: string;
+            /** Dias Historico */
+            dias_historico: string[];
+            registro: components["schemas"]["RegistroOut"] | null;
+            /** Turmas */
+            turmas: components["schemas"]["TurmaPainelOut"][];
+            total: components["schemas"]["TotalOut"];
+            /** Pode Direto */
+            pode_direto: boolean;
+            /** Pode Indireto */
+            pode_indireto: boolean;
+            /** Pode Ajustar */
+            pode_ajustar: boolean;
+            /** Pode Decidir */
+            pode_decidir: boolean;
+            /** Pendentes */
+            pendentes: number;
+            /** Escalados */
+            escalados: components["schemas"]["EscaladoOut"][];
+        };
         /** PessoaCurtaOut */
         PessoaCurtaOut: {
             /** Id */
@@ -1727,27 +1761,27 @@ export interface components {
             /** Nome Guerra */
             nome_guerra: string;
         };
-        /** SituacaoOut */
-        SituacaoOut: {
-            /** Atualizado Em */
-            atualizado_em: string | null;
-            /** Turmas */
-            turmas: components["schemas"]["TurmaEfetivoOut"][];
-            total: components["schemas"]["TotalOut"];
+        /**
+         * RegistroOut
+         * @description A ficha oficial do dia (o último controle aplicado nele).
+         */
+        RegistroOut: {
+            /** Id */
+            id: number;
+            tipo: components["schemas"]["TipoControle"];
+            feito_por: components["schemas"]["PessoaCurtaOut"];
             /**
-             * Dia Servico
-             * Format: date
+             * Aplicado Em
+             * Format: date-time
              */
-            dia_servico: string;
-            /** Pode Direto */
-            pode_direto: boolean;
-            /** Pode Decidir */
-            pode_decidir: boolean;
-            /** Pendentes */
-            pendentes: number;
-            /** Escalados */
-            escalados: components["schemas"]["EscaladoOut"][];
+            aplicado_em: string;
+            decidido_por: components["schemas"]["PessoaCurtaOut"] | null;
         };
+        /**
+         * TipoControle
+         * @enum {string}
+         */
+        TipoControle: "direto" | "indireto" | "ajuste";
         /** TotalOut */
         TotalOut: {
             /** Efetivo */
@@ -1757,15 +1791,8 @@ export interface components {
             /** Ausentes */
             ausentes: number;
         };
-        /** TurmaCurtaOut */
-        TurmaCurtaOut: {
-            /** Id */
-            id: number;
-            /** Nome */
-            nome: string;
-        };
-        /** TurmaEfetivoOut */
-        TurmaEfetivoOut: {
+        /** TurmaPainelOut */
+        TurmaPainelOut: {
             /** Id */
             id: number;
             /** Nome */
@@ -1775,22 +1802,54 @@ export interface components {
             /** Presentes */
             presentes: number;
             /** Ausentes */
-            ausentes: components["schemas"]["AusenciaOut"][];
+            ausentes: number;
+            /** Cadetes */
+            cadetes: components["schemas"]["CadetePainelOut"][];
         };
         /**
          * Turno
          * @enum {string}
          */
         Turno: "24h" | "1qtu" | "2qtu" | "sobreaviso" | "outro";
+        /** CadeteEfetivoOut */
+        CadeteEfetivoOut: {
+            /** Id */
+            id: number;
+            /** Numerica */
+            numerica: string;
+            /** Nome */
+            nome: string;
+            /** Nome Guerra */
+            nome_guerra: string;
+            turma: components["schemas"]["TurmaCurtaOut"];
+        };
+        /** TurmaCurtaOut */
+        TurmaCurtaOut: {
+            /** Id */
+            id: number;
+            /** Nome */
+            nome: string;
+        };
         /** ControleFiltros */
         ControleFiltros: {
             status?: components["schemas"]["StatusControle"] | null;
+            /** Dia */
+            dia?: string | null;
         };
         /**
          * StatusControle
          * @enum {string}
          */
         StatusControle: "aplicado" | "pendente" | "rejeitado" | "superado";
+        /** AusenteOut */
+        AusenteOut: {
+            cadete: components["schemas"]["CadeteEfetivoOut"];
+            motivo: components["schemas"]["MotivoOut"];
+            /** Local */
+            local: string;
+            /** Retorno */
+            retorno: string | null;
+        };
         /** ControleOut */
         ControleOut: {
             /** Id */
@@ -1815,14 +1874,11 @@ export interface components {
             motivo_rejeicao: string;
             /** Aplicado Em */
             aplicado_em: string | null;
-            /** Ausencias */
-            ausencias: components["schemas"]["AusenciaOut"][];
+            /** Efetivo */
+            efetivo: number;
+            /** Ausentes */
+            ausentes: components["schemas"]["AusenteOut"][];
         };
-        /**
-         * TipoControle
-         * @enum {string}
-         */
-        TipoControle: "direto" | "indireto";
         /** AusenciaIn */
         AusenciaIn: {
             /** Cadete Id */
@@ -1837,6 +1893,8 @@ export interface components {
         /** ControleIn */
         ControleIn: {
             tipo: components["schemas"]["TipoControle"];
+            /** Dia */
+            dia?: string | null;
             /** Ausencias */
             ausencias: components["schemas"]["AusenciaIn"][];
         };
@@ -2091,26 +2149,32 @@ export interface components {
             /** @default 24h */
             turno: components["schemas"]["Turno"];
         };
-        /** TvAusenteOut */
-        TvAusenteOut: {
+        /** TvCadeteOut */
+        TvCadeteOut: {
             /** Numerica */
             numerica: string;
             /** Nome Guerra */
             nome_guerra: string;
+            /** Presente */
+            presente: boolean;
             /** Motivo */
-            motivo: string;
+            motivo: string | null;
+            /** Historico */
+            historico: ("presente" | "ausente" | "sem_registro")[];
         };
         /** TvEfetivoOut */
         TvEfetivoOut: {
             /** Nome Tv */
             nome_tv: string;
-            /** Atualizado Em */
-            atualizado_em: string | null;
             /**
-             * Dia Servico
+             * Dia
              * Format: date
              */
-            dia_servico: string;
+            dia: string;
+            /** Dias Historico */
+            dias_historico: string[];
+            /** Atualizado Em */
+            atualizado_em: string | null;
             /** Turmas */
             turmas: components["schemas"]["TvTurmaOut"][];
             total: components["schemas"]["TvTotalOut"];
@@ -2133,7 +2197,9 @@ export interface components {
             /** Presentes */
             presentes: number;
             /** Ausentes */
-            ausentes: components["schemas"]["TvAusenteOut"][];
+            ausentes: number;
+            /** Cadetes */
+            cadetes: components["schemas"]["TvCadeteOut"][];
         };
     };
     responses: never;
@@ -4027,9 +4093,11 @@ export interface operations {
             };
         };
     };
-    efetivo_api_situacao: {
+    efetivo_api_painel: {
         parameters: {
-            query?: never;
+            query?: {
+                dia?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4042,7 +4110,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SituacaoOut"];
+                    "application/json": components["schemas"]["PainelOut"];
                 };
             };
             /** @description Forbidden */
@@ -4118,6 +4186,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["StatusControle"] | null;
+                dia?: string | null;
             };
             header?: never;
             path?: never;

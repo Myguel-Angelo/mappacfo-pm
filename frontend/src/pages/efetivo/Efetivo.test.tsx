@@ -4,50 +4,55 @@ import { http, HttpResponse } from "msw";
 import { Route } from "react-router";
 import { beforeEach, expect, test } from "vitest";
 
-import type { CadeteEfetivo, Situacao } from "@/api/tipos";
+import type { CadetePainel, Painel } from "@/api/tipos";
 import { RotaProtegida } from "@/auth/RotaProtegida";
 import { Efetivo } from "@/pages/efetivo/Efetivo";
 import { FazerControle } from "@/pages/efetivo/FazerControle";
 import { servidor } from "@/test/servidor";
 import { renderizar, usuario } from "@/test/utils";
 
-const bruno: CadeteEfetivo = {
-  id: 10,
-  numerica: "13/25",
-  nome: "Bruno Silva",
-  nome_guerra: "Bruno",
-  turma: { id: 2, nome: "CFO 2" },
-};
-const ana: CadeteEfetivo = {
-  ...bruno,
-  id: 11,
-  numerica: "14/25",
-  nome: "Ana Lima",
-  nome_guerra: "Ana",
-};
+const DIAS = ["2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08"];
 
-function situacao(dados: Partial<Situacao> = {}): Situacao {
+function cadete(dados: Partial<CadetePainel>): CadetePainel {
   return {
-    atualizado_em: "2026-11-30T09:42:00-03:00",
-    dia_servico: "2026-11-30",
+    id: 1,
+    numerica: "01/24",
+    nome_guerra: "Ana",
+    nome: "Ana Lima",
+    presente: true,
+    motivo: null,
+    local: "",
+    retorno: null,
+    historico: ["presente", "presente", "sem_registro", "presente", "sem_registro"],
+    ...dados,
+  };
+}
+
+const bruno = cadete({
+  id: 10,
+  numerica: "13/24",
+  nome_guerra: "Bruno",
+  nome: "Bruno Silva",
+  presente: false,
+  motivo: { id: 1, nome: "UPA" },
+  local: "UPA da Cohab",
+  historico: ["presente", "ausente", "ausente", "ausente", "sem_registro"],
+});
+const ana = cadete({ id: 11, numerica: "02/24" });
+
+function painel(dados: Partial<Painel> = {}): Painel {
+  return {
+    dia: "2026-12-08",
+    hoje: "2026-12-08",
+    dias_historico: DIAS,
+    registro: null,
     turmas: [
-      {
-        id: 2,
-        nome: "CFO 2",
-        efetivo: 2,
-        presentes: 1,
-        ausentes: [
-          {
-            cadete: bruno,
-            motivo: { id: 1, nome: "UPA" },
-            local: "UPA da Cohab",
-            retorno: null,
-          },
-        ],
-      },
+      { id: 3, nome: "CFO 3", efetivo: 2, presentes: 1, ausentes: 1, cadetes: [ana, bruno] },
     ],
     total: { efetivo: 2, presentes: 1, ausentes: 1 },
     pode_direto: false,
+    pode_indireto: true,
+    pode_ajustar: false,
     pode_decidir: false,
     pendentes: 0,
     escalados: [],
@@ -65,7 +70,6 @@ beforeEach(() => {
       HttpResponse.json(usuario({ permissoes: ["efetivo.controlar_efetivo"] })),
     ),
     http.get("/api/efetivo/controles", () => HttpResponse.json([])),
-    http.get("/api/efetivo/cadetes", () => HttpResponse.json([bruno, ana])),
     http.get("/api/efetivo/motivos", () => HttpResponse.json([{ id: 1, nome: "UPA" }])),
     http.post("/api/efetivo/controles", async ({ request }) => {
       enviados.push(await request.json());
@@ -74,8 +78,8 @@ beforeEach(() => {
   );
 });
 
-function abrir(dados: Partial<Situacao>, em = "/efetivo") {
-  servidor.use(http.get("/api/efetivo/situacao", () => HttpResponse.json(situacao(dados))));
+function abrir(dados: Partial<Painel>, em = "/efetivo") {
+  servidor.use(http.get("/api/efetivo/painel", () => HttpResponse.json(painel(dados))));
   renderizar(
     <Route element={<RotaProtegida />}>
       <Route path="/efetivo" element={<Efetivo />} />
@@ -85,38 +89,39 @@ function abrir(dados: Partial<Situacao>, em = "/efetivo") {
   );
 }
 
-test("quem não está escalado vê só o controle indireto", async () => {
+test("quem não está escalado só propõe (indireto)", async () => {
   abrir({ pode_direto: false });
-  expect(await screen.findByRole("link", { name: /Controle indireto/ })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: /Controle direto/ })).not.toBeInTheDocument();
-  expect(screen.getByText("13/25 · Bruno")).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: /Propor a chamada/ })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Fazer a chamada/ })).not.toBeInTheDocument();
+  expect(
+    screen.getByText("A chamada de hoje ainda não foi feita", { exact: false }),
+  ).toBeInTheDocument();
 });
 
-test("o escalado vê o controle direto", async () => {
+test("o escalado faz a chamada; a grade mostra o cadete e os últimos dias", async () => {
   abrir({ pode_direto: true });
-  expect(await screen.findByRole("link", { name: /Controle direto/ })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: /Fazer a chamada de hoje/ })).toBeInTheDocument();
+  expect(screen.getByText("Bruno")).toBeInTheDocument();
+  expect(screen.getAllByText(/Últimos dias: 04\/12: presente, 05\/12: ausente/).length).toBe(1);
 });
 
-test("o controle começa com a situação atual e envia a lista completa", async () => {
+test("a chamada começa como estava e envia todos os ausentes", async () => {
   abrir({ pode_direto: true }, "/efetivo/controle/direto");
 
-  expect(await screen.findByText("Fora da unidade (1)")).toBeInTheDocument();
-  await userEvent.type(screen.getByPlaceholderText("Nome de guerra ou numérica"), "ana");
-  await userEvent.click(screen.getByRole("button", { name: /14\/25 · Ana/ }));
+  expect(await screen.findByRole("button", { name: "Bruno: ausente" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Ana: presente" }));
   // O segundo "onde está" é o de Ana (o de Bruno já vem preenchido).
-  await userEvent.type(screen.getAllByPlaceholderText("Hospital, UPA, casa…")[1], "Casa");
+  await userEvent.type(screen.getAllByPlaceholderText("Hospital, UPA, casa…")[0], "Casa");
 
   await userEvent.click(screen.getByRole("button", { name: "Revisar" }));
-  await userEvent.click(screen.getByRole("button", { name: "Enviar controle" }));
+  await userEvent.click(screen.getByRole("button", { name: "Gravar chamada" }));
 
   await waitFor(() => expect(enviados).toHaveLength(1));
-  expect(enviados).toEqual([
-    {
-      tipo: "direto",
-      ausencias: [
-        { cadete_id: 10, motivo_id: 1, local: "UPA da Cohab", retorno: null },
-        { cadete_id: 11, motivo_id: 1, local: "Casa", retorno: null },
-      ],
-    },
-  ]);
+  expect(enviados[0]).toEqual({
+    tipo: "direto",
+    ausencias: expect.arrayContaining([
+      { cadete_id: 10, motivo_id: 1, local: "UPA da Cohab", retorno: null },
+      { cadete_id: 11, motivo_id: 1, local: "Casa", retorno: null },
+    ]),
+  });
 });

@@ -9,10 +9,10 @@ import type {
   ImportacaoEscala,
   MotivoAusencia,
   MotivoGestao,
+  Painel,
   PainelTv,
   PainelTvCriado,
   ResultadoImportacaoEscala,
-  Situacao,
   StatusControle,
   Turno,
   TvEfetivo,
@@ -21,7 +21,7 @@ import type {
 // Toda escrita do efetivo pode mudar a situação, a lista de controles e a escala.
 const chaves = {
   tudo: ["efetivo"] as const,
-  situacao: ["efetivo", "situacao"] as const,
+  painel: ["efetivo", "painel"] as const,
   cadetes: ["efetivo", "cadetes"] as const,
   motivos: ["efetivo", "motivos"] as const,
   controles: ["efetivo", "controles"] as const,
@@ -43,11 +43,12 @@ function useEscrita<V, R>(chamada: (variaveis: V) => Promise<R>) {
 
 // Cadete de serviço
 
-export function useSituacao() {
+/** A ficha de um dia (padrão: o dia de serviço atual), com os últimos dias de cada cadete. */
+export function usePainel(dia?: string) {
   return useQuery({
-    queryKey: chaves.situacao,
-    queryFn: ({ signal }) => api<Situacao>("/efetivo/situacao", { signal }),
-    // Outro cadete pode ter feito um controle: a tela se atualiza sozinha.
+    queryKey: [...chaves.painel, dia ?? "hoje"],
+    queryFn: ({ signal }) => api<Painel>(`/efetivo/painel${dia ? `?dia=${dia}` : ""}`, { signal }),
+    // Outro cadete pode ter feito a chamada: a tela se atualiza sozinha.
     refetchInterval: 30_000,
   });
 }
@@ -84,8 +85,9 @@ export type AusenciaEnvio = {
 };
 
 export function useRegistrarControle() {
-  return useEscrita((dados: { tipo: "direto" | "indireto"; ausencias: AusenciaEnvio[] }) =>
-    api<Controle>("/efetivo/controles", { method: "POST", body: dados }),
+  return useEscrita(
+    (dados: { tipo: "direto" | "indireto" | "ajuste"; dia?: string; ausencias: AusenciaEnvio[] }) =>
+      api<Controle>("/efetivo/controles", { method: "POST", body: dados }),
   );
 }
 

@@ -1,82 +1,79 @@
-import { ArrowLeft, Search, UserMinus, UserPlus } from "lucide-react";
+import { ArrowLeft, Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 
-import {
-  useCadetesEfetivo,
-  useMotivosAusencia,
-  useRegistrarControle,
-  useSituacao,
-} from "@/api/efetivo";
-import type { CadeteEfetivo, MotivoAusencia, Situacao } from "@/api/tipos";
+import { useMotivosAusencia, usePainel, useRegistrarControle } from "@/api/efetivo";
+import type { CadetePainel, MotivoAusencia, Painel } from "@/api/tipos";
 import { SelectNativo, Titulo } from "@/components/anotacoes";
 import { Carregando, ErroCarregar } from "@/components/estados";
 import { ErroFormulario } from "@/components/formulario";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { hojeIso, somarDias } from "@/lib/formato";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { dataValida } from "@/lib/escala";
+import { formatarDiaDaSemana, somarDias } from "@/lib/formato";
+import { cn } from "@/lib/utils";
 import { NaoEncontrada } from "@/pages/NaoEncontrada";
-import { Numeros } from "@/pages/efetivo/comum";
+import { Bolinhas, Numeros } from "@/pages/efetivo/comum";
 
-type Tipo = "direto" | "indireto";
+type Tipo = "direto" | "indireto" | "ajuste";
 type Fora = { motivo_id: string; local: string; retorno: string };
+
+const TITULO: Record<Tipo, string> = {
+  direto: "Chamada do dia",
+  indireto: "Proposta de chamada (indireto)",
+  ajuste: "Ajuste da chamada",
+};
 
 export function FazerControle() {
   const { tipo } = useParams();
-  const situacao = useSituacao();
-  const cadetes = useCadetesEfetivo();
+  const [parametros] = useSearchParams();
+  const diaPedido = parametros.get("dia") ?? "";
+  const dia = tipo === "ajuste" && dataValida(diaPedido) ? diaPedido : undefined;
+  const painel = usePainel(dia);
   const motivos = useMotivosAusencia();
 
-  if (tipo !== "direto" && tipo !== "indireto") return <NaoEncontrada />;
-  const consultas = [situacao, cadetes, motivos];
-  const falhou = consultas.find((c) => c.isError);
+  if (tipo !== "direto" && tipo !== "indireto" && tipo !== "ajuste") return <NaoEncontrada />;
+  const falhou = [painel, motivos].find((c) => c.isError);
   if (falhou) {
     return (
       <ErroCarregar
         erro={falhou.error}
-        tentarDeNovo={() => consultas.forEach((c) => void c.refetch())}
+        tentarDeNovo={() => {
+          void painel.refetch();
+          void motivos.refetch();
+        }}
       />
     );
   }
-  if (!situacao.data || !cadetes.data || !motivos.data) return <Carregando />;
+  if (!painel.data || !motivos.data) return <Carregando />;
 
-  if (tipo === "direto" && !situacao.data.pode_direto) {
+  const permitido = {
+    direto: painel.data.pode_direto,
+    indireto: painel.data.pode_indireto,
+    ajuste: painel.data.pode_ajustar,
+  }[tipo];
+  if (!permitido) {
     return (
       <Alert>
         <AlertDescription>
-          O controle direto é só para quem está escalado hoje como CAD de Dia ou AUX de Oficial.{" "}
-          <Link to="/efetivo/controle/indireto" className="font-bold underline">
-            Fazer um controle indireto
+          {tipo === "direto"
+            ? "A chamada direta é só de quem está escalado hoje como CAD de Dia ou AUX de Oficial."
+            : tipo === "ajuste"
+              ? "Só o administrador ajusta a chamada de um dia."
+              : "A proposta de chamada é para cadetes do 3º ano em diante com a permissão."}{" "}
+          <Link to="/efetivo" className="font-bold underline">
+            Voltar ao efetivo
           </Link>
         </AlertDescription>
       </Alert>
     );
   }
 
-  return (
-    <Formulario
-      tipo={tipo}
-      situacao={situacao.data}
-      cadetes={cadetes.data}
-      motivos={motivos.data}
-    />
-  );
-}
-
-function vigentes(situacao: Situacao): Record<number, Fora> {
-  const inicial: Record<number, Fora> = {};
-  for (const turma of situacao.turmas) {
-    for (const a of turma.ausentes) {
-      inicial[a.cadete.id] = {
-        motivo_id: String(a.motivo.id),
-        local: a.local,
-        retorno: a.retorno ?? "",
-      };
-    }
-  }
-  return inicial;
+  // A chave reinicia o formulário só se o dia mudar, não a cada atualização do painel.
+  return <Chamada key={painel.data.dia} tipo={tipo} painel={painel.data} motivos={motivos.data} />;
 }
 
 function semAcento(texto: string) {
@@ -86,55 +83,59 @@ function semAcento(texto: string) {
     .toLowerCase();
 }
 
-function Formulario({
+function Chamada({
   tipo,
-  situacao,
-  cadetes,
+  painel,
   motivos,
 }: {
   tipo: Tipo;
-  situacao: Situacao;
-  cadetes: CadeteEfetivo[];
+  painel: Painel;
   motivos: MotivoAusencia[];
 }) {
   const navigate = useNavigate();
   const registrar = useRegistrarControle();
-  // O controle começa com a situação vigente: o cadete só ajusta o que mudou.
-  const [fora, setFora] = useState<Record<number, Fora>>(() => vigentes(situacao));
+  const cadetes = useMemo(() => painel.turmas.flatMap((t) => t.cadetes), [painel]);
+  // A chamada começa com a ficha do dia (ou a projeção do último dia): só se ajusta quem mudou.
+  const [fora, setFora] = useState<Record<number, Fora>>(() =>
+    Object.fromEntries(
+      cadetes
+        .filter((c) => !c.presente)
+        .map((c) => [
+          c.id,
+          { motivo_id: String(c.motivo?.id ?? ""), local: c.local, retorno: c.retorno ?? "" },
+        ]),
+    ),
+  );
+  const [turmaAberta, setTurmaAberta] = useState(painel.turmas[0]?.nome ?? "");
   const [busca, setBusca] = useState("");
   const [revisando, setRevisando] = useState(false);
   const [enviado, setEnviado] = useState(false);
-  const amanha = somarDias(hojeIso(), 1);
+  const retornoMinimo = somarDias(painel.dia, 1);
 
   const porId = useMemo(() => new Map(cadetes.map((c) => [c.id, c])), [cadetes]);
-  // Ausente de uma turma que saiu da lista (formada) não volta no envio.
-  const idsFora = Object.keys(fora)
-    .map(Number)
-    .filter((id) => porId.has(id));
-  const turmas = [...new Set(cadetes.map((c) => c.turma.nome))];
-
+  const idsFora = Object.keys(fora).map(Number);
   const problemas = idsFora.flatMap((id) => {
     const f = fora[id];
-    const nome = porId.get(id)!.nome_guerra;
+    const nome = porId.get(id)?.nome_guerra ?? "";
     const erros: string[] = [];
     if (!f.motivo_id) erros.push(`${nome}: escolha o motivo.`);
     if (!f.local.trim()) erros.push(`${nome}: informe onde está.`);
-    if (f.retorno && f.retorno < amanha) erros.push(`${nome}: o retorno deve ser depois de hoje.`);
+    if (f.retorno && f.retorno < retornoMinimo) {
+      erros.push(`${nome}: o retorno deve ser depois do dia da chamada.`);
+    }
     return erros;
   });
 
-  function marcar(cadete: CadeteEfetivo) {
-    setFora((atual) => ({
-      ...atual,
-      [cadete.id]: { motivo_id: String(motivos[0]?.id ?? ""), local: "", retorno: "" },
-    }));
-    setBusca("");
-  }
-
-  function desmarcar(id: number) {
+  function alternar(cadete: CadetePainel) {
     setFora((atual) => {
-      const { [id]: _, ...resto } = atual;
-      return resto;
+      if (atual[cadete.id]) {
+        const { [cadete.id]: _, ...resto } = atual;
+        return resto;
+      }
+      return {
+        ...atual,
+        [cadete.id]: { motivo_id: String(motivos[0]?.id ?? ""), local: "", retorno: "" },
+      };
     });
   }
 
@@ -146,6 +147,7 @@ function Formulario({
     registrar.mutate(
       {
         tipo,
+        ...(tipo === "ajuste" ? { dia: painel.dia } : {}),
         ausencias: idsFora.map((id) => ({
           cadete_id: id,
           motivo_id: Number(fora[id].motivo_id),
@@ -155,12 +157,12 @@ function Formulario({
       },
       {
         onSuccess: () => {
-          if (tipo === "direto") {
-            toast.success("Controle aplicado. A TV atualiza em segundos.");
-            void navigate("/efetivo");
-          } else {
+          if (tipo === "indireto") {
             setEnviado(true);
+            return;
           }
+          toast.success("Chamada gravada. A TV atualiza em segundos.");
+          void navigate("/efetivo");
         },
       },
     );
@@ -169,11 +171,11 @@ function Formulario({
   if (enviado) {
     return (
       <div className="flex flex-col gap-4">
-        <Titulo>Controle indireto enviado</Titulo>
+        <Titulo>Proposta enviada</Titulo>
         <Alert>
           <AlertDescription>
-            O controle ficou <strong>pendente</strong>: a TV só muda depois que o CAD de Dia, o AUX
-            de Oficial de serviço ou o administrador confirmar.
+            A proposta ficou <strong>pendente</strong>: a ficha do dia só muda depois que o CAD de
+            Dia, o AUX de Oficial de serviço ou o administrador confirmar.
           </AlertDescription>
         </Alert>
         <Button asChild variant="outline" className="self-start">
@@ -185,31 +187,31 @@ function Formulario({
     );
   }
 
-  const termo = semAcento(busca.trim());
-  const encontrados = termo
-    ? cadetes.filter(
-        (c) =>
-          !fora[c.id] &&
-          (semAcento(c.nome_guerra).includes(termo) ||
-            semAcento(c.nome).includes(termo) ||
-            c.numerica.includes(termo)),
-      )
-    : [];
+  const cabecalho = (
+    <div>
+      <Titulo>{TITULO[tipo]}</Titulo>
+      <p className="text-sm text-muted-foreground first-letter:uppercase">
+        {formatarDiaDaSemana(painel.dia)}
+        {painel.registro
+          ? " · já tem chamada: ao enviar, esta passa a valer no lugar dela"
+          : " · primeira chamada do dia"}
+      </p>
+    </div>
+  );
 
   if (revisando) {
     return (
       <div className="flex flex-col gap-4">
-        <Titulo>Revisar o controle {tipo}</Titulo>
-        <div className="grid gap-3 md:grid-cols-2">
-          {turmas.map((turma) => {
-            const daTurma = cadetes.filter((c) => c.turma.nome === turma);
-            const ausentes = daTurma.filter((c) => fora[c.id]);
+        {cabecalho}
+        <div className="grid gap-3 md:grid-cols-3">
+          {painel.turmas.map((t) => {
+            const ausentes = t.cadetes.filter((c) => fora[c.id]);
             return (
-              <section key={turma} className="rounded-lg border p-3">
-                <h2 className="mb-2 font-bold text-primary">{turma}</h2>
+              <section key={t.id} className="rounded-lg border p-3">
+                <h2 className="mb-2 font-bold text-primary">{t.nome}</h2>
                 <Numeros
-                  efetivo={daTurma.length}
-                  presentes={daTurma.length - ausentes.length}
+                  efetivo={t.cadetes.length}
+                  presentes={t.cadetes.length - ausentes.length}
                   ausentes={ausentes.length}
                 />
                 {ausentes.length > 0 && (
@@ -234,132 +236,144 @@ function Formulario({
             ausentes={idsFora.length}
           />
         </section>
-        {tipo === "indireto" && (
-          <p className="text-sm text-muted-foreground">
-            O indireto fica pendente até alguém de serviço ou o administrador confirmar.
-          </p>
-        )}
         <ErroFormulario erro={registrar.error} />
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button variant="outline" size="lg" onClick={() => setRevisando(false)}>
             <ArrowLeft aria-hidden /> Corrigir
           </Button>
           <Button variant="sucesso" size="lg" disabled={registrar.isPending} onClick={enviar}>
-            {registrar.isPending ? "Enviando…" : "Enviar controle"}
+            {registrar.isPending
+              ? "Enviando…"
+              : tipo === "indireto"
+                ? "Enviar proposta"
+                : "Gravar chamada"}
           </Button>
         </div>
       </div>
     );
   }
 
+  const termo = semAcento(busca.trim());
+  const visivel = (c: CadetePainel) =>
+    !termo ||
+    semAcento(c.nome_guerra).includes(termo) ||
+    semAcento(c.nome).includes(termo) ||
+    c.numerica.includes(termo);
+
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <Titulo>{tipo === "direto" ? "Controle direto" : "Controle indireto"}</Titulo>
-        <p className="text-sm text-muted-foreground">
-          Todos contam como presentes. Marque só quem está fora da unidade; a lista já vem com a
-          situação atual.
-        </p>
-      </div>
+      {cabecalho}
+      <p className="text-sm text-muted-foreground">
+        Todos começam como estavam (presentes, ou fora pela última chamada). Toque em quem não está
+        e informe o motivo; toque de novo para voltar a presente.
+      </p>
+      <label className="relative">
+        <span className="sr-only">Buscar cadete</span>
+        <Search
+          className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground"
+          aria-hidden
+        />
+        <Input
+          className="pl-8"
+          value={busca}
+          placeholder="Filtrar por nome de guerra ou numérica"
+          onChange={(e) => setBusca(e.target.value)}
+        />
+      </label>
 
-      <section aria-labelledby="fora-da-unidade" className="flex flex-col gap-3">
-        <h2 id="fora-da-unidade" className="font-bold text-primary">
-          Fora da unidade ({idsFora.length})
-        </h2>
-        {idsFora.length === 0 && (
-          <p className="text-sm text-muted-foreground">Ninguém fora: todos presentes.</p>
-        )}
-        {idsFora.map((id) => {
-          const cadete = porId.get(id)!;
-          const f = fora[id];
-          return (
-            <fieldset key={id} className="flex flex-col gap-2 rounded-lg border p-3">
-              <legend className="px-1 text-sm font-bold">
-                {cadete.numerica} · {cadete.nome_guerra}{" "}
-                <span className="font-normal text-muted-foreground">({cadete.turma.nome})</span>
-              </legend>
-              <label className="flex flex-col gap-1 text-sm">
-                Motivo
-                <SelectNativo
-                  value={f.motivo_id}
-                  onChange={(e) => alterar(id, "motivo_id", e.target.value)}
+      <Tabs value={turmaAberta} onValueChange={setTurmaAberta}>
+        <TabsList className="h-auto group-data-horizontal/tabs:h-auto flex-wrap justify-start gap-1 bg-muted/70 p-1">
+          {painel.turmas.map((t) => {
+            const ausentes = t.cadetes.filter((c) => fora[c.id]).length;
+            return (
+              <TabsTrigger
+                key={t.id}
+                value={t.nome}
+                className="h-auto flex-col px-4 py-1.5 data-active:bg-background"
+              >
+                <span className="font-bold">{t.nome}</span>
+                <span
+                  className={cn(
+                    "text-xs font-normal",
+                    ausentes ? "text-red-700" : "text-muted-foreground",
+                  )}
                 >
-                  <option value="">Escolha</option>
-                  {motivos.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.nome}
-                    </option>
-                  ))}
-                </SelectNativo>
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                Onde está
-                <Input
-                  value={f.local}
-                  maxLength={120}
-                  placeholder="Hospital, UPA, casa…"
-                  onChange={(e) => alterar(id, "local", e.target.value)}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                Retorno (vazio se não houver previsão)
-                <Input
-                  type="date"
-                  min={amanha}
-                  value={f.retorno}
-                  onChange={(e) => alterar(id, "retorno", e.target.value)}
-                />
-              </label>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="self-start"
-                onClick={() => desmarcar(id)}
-              >
-                <UserPlus aria-hidden /> Voltou: marcar presente
-              </Button>
-            </fieldset>
-          );
-        })}
-      </section>
-
-      <section aria-labelledby="marcar-fora" className="flex flex-col gap-2">
-        <h2 id="marcar-fora" className="font-bold text-primary">
-          Marcar alguém fora
-        </h2>
-        <label className="relative">
-          <span className="sr-only">Buscar cadete</span>
-          <Search
-            className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            className="pl-8"
-            value={busca}
-            placeholder="Nome de guerra ou numérica"
-            onChange={(e) => setBusca(e.target.value)}
-          />
-        </label>
-        {termo && encontrados.length === 0 && (
-          <p className="text-sm text-muted-foreground">Nenhum cadete presente com esse nome.</p>
-        )}
-        <ul className="flex flex-col gap-1">
-          {encontrados.slice(0, 8).map((c) => (
-            <li key={c.id}>
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full justify-start"
-                onClick={() => marcar(c)}
-              >
-                <UserMinus aria-hidden /> {c.numerica} · {c.nome_guerra}
-                <span className="text-muted-foreground">({c.turma.nome})</span>
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </section>
+                  {ausentes} fora · {t.cadetes.length - ausentes} presentes
+                </span>
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+        {painel.turmas.map((t) => (
+          <TabsContent key={t.id} value={t.nome} className="mt-3">
+            <ul className="flex flex-col divide-y rounded-lg border">
+              {t.cadetes.filter(visivel).map((c) => {
+                const f = fora[c.id];
+                return (
+                  <li key={c.id} className={cn("flex flex-col gap-2 p-2", f && "bg-red-50")}>
+                    <div className="flex items-center gap-3">
+                      <span className="w-14 shrink-0 text-xs text-muted-foreground">
+                        {c.numerica}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-bold">{c.nome_guerra}</span>
+                        <Bolinhas historico={c.historico} dias={painel.dias_historico} />
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={f ? "perigo" : "outline"}
+                        className={cn("w-24 shrink-0", !f && "border-green-300 text-green-800")}
+                        aria-pressed={!!f}
+                        aria-label={`${c.nome_guerra}: ${f ? "ausente" : "presente"}`}
+                        onClick={() => alternar(c)}
+                      >
+                        {f ? "Ausente" : "Presente"}
+                      </Button>
+                    </div>
+                    {f && (
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <label className="flex flex-col gap-1 text-xs">
+                          Motivo
+                          <SelectNativo
+                            value={f.motivo_id}
+                            onChange={(e) => alterar(c.id, "motivo_id", e.target.value)}
+                          >
+                            <option value="">Escolha</option>
+                            {motivos.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.nome}
+                              </option>
+                            ))}
+                          </SelectNativo>
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs">
+                          Onde está
+                          <Input
+                            value={f.local}
+                            maxLength={120}
+                            placeholder="Hospital, UPA, casa…"
+                            onChange={(e) => alterar(c.id, "local", e.target.value)}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs">
+                          Retorno (vazio se sem previsão)
+                          <Input
+                            type="date"
+                            min={retornoMinimo}
+                            value={f.retorno}
+                            onChange={(e) => alterar(c.id, "retorno", e.target.value)}
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </TabsContent>
+        ))}
+      </Tabs>
 
       {problemas.length > 0 && (
         <ul className="text-sm text-destructive">
@@ -368,13 +382,16 @@ function Formulario({
           ))}
         </ul>
       )}
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Button asChild variant="outline" size="lg">
+      <div className="sticky bottom-3 flex flex-col gap-2 rounded-lg border bg-card p-3 shadow-lg sm:flex-row sm:items-center">
+        <p className="text-sm sm:mr-auto">
+          <strong>{idsFora.length}</strong> fora ·{" "}
+          <strong>{cadetes.length - idsFora.length}</strong> presentes de {cadetes.length}
+        </p>
+        <Button asChild variant="outline">
           <Link to="/efetivo">Cancelar</Link>
         </Button>
         <Button
           variant="sucesso"
-          size="lg"
           disabled={problemas.length > 0}
           onClick={() => {
             registrar.reset();

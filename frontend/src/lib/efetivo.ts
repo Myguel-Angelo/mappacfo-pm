@@ -1,4 +1,4 @@
-import type { Ausencia, Me } from "@/api/tipos";
+import type { EstadoDia, Me } from "@/api/tipos";
 import { temPermissao } from "@/auth/sessao";
 import { formatarData } from "@/lib/formato";
 
@@ -19,8 +19,18 @@ export function formatarHora(iso: string) {
 }
 
 /** "UPA · UPA da Cohab · volta 03/09/2026" */
-export function detalheAusencia(a: Ausencia) {
-  const partes = [a.motivo.nome, a.local];
+export function detalheAusencia(a: {
+  motivo: { nome: string } | null;
+  local: string;
+  retorno: string | null;
+}) {
+  const partes = [a.motivo?.nome ?? "Ausente", a.local].filter(Boolean);
   partes.push(a.retorno ? `volta ${formatarData(a.retorno)}` : "sem previsão de retorno");
   return partes.join(" · ");
 }
+
+export const ROTULO_ESTADO: Record<EstadoDia, string> = {
+  presente: "presente",
+  ausente: "ausente",
+  sem_registro: "sem registro",
+};
