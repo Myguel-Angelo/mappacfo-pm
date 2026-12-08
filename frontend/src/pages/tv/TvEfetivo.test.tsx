@@ -90,7 +90,7 @@ test("avisa quando a chamada de hoje ainda não foi feita", async () => {
     http.get("/api/tv/abc/efetivo", () => HttpResponse.json({ ...dados, atualizado_em: null })),
   );
   abrir();
-  expect(await screen.findByText("Chamada de hoje ainda não feita")).toBeInTheDocument();
+  expect(await screen.findByText("Efetivo ainda não realizado hoje")).toBeInTheDocument();
 });
 
 test("chave revogada mostra o aviso", async () => {

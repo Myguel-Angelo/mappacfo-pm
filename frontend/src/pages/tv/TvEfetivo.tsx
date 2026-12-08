@@ -208,16 +208,16 @@ function Cabecalho({
         {dados.atualizado_em ? (
           <>
             <span className="block text-sm tracking-wide text-sky-300 uppercase">
-              Chamada de hoje
+              Controle Efetivo
             </span>
-            feita às {formatarHora(dados.atualizado_em)}
+            feito às {formatarHora(dados.atualizado_em)}
           </>
         ) : (
-          "Chamada de hoje ainda não feita"
+          "Efetivo ainda não realizado hoje"
         )}
       </p>
       <p className="flex items-center gap-4 rounded-xl bg-white/10 px-5 py-2">
-        <span className="text-right leading-tight">
+        <span className="text-left leading-tight">
           <span className="block text-lg text-sky-200 capitalize">
             {DIA_DA_SEMANA.format(agora).replace("-feira", "")}
           </span>

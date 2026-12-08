@@ -33,7 +33,10 @@ export function AdminLayout() {
         Administração
       </p>
       {/* No celular as abas rolam na horizontal em vez de quebrar a linha. */}
-      <nav aria-label="Seções da administração" className="-mx-1 mb-6 overflow-x-auto">
+      <nav
+        aria-label="Seções da administração"
+        className="-mx-1 mb-6 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         <ul className="flex min-w-max gap-1 border-b border-black/10 px-1">
           {abas.map((aba) => (
             <li key={aba.rota}>
