@@ -110,7 +110,10 @@ test("a chamada começa como estava e envia todos os ausentes", async () => {
 
   expect(await screen.findByRole("button", { name: "Bruno: ausente" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Ana: presente" }));
-  // O segundo "onde está" é o de Ana (o de Bruno já vem preenchido).
+  // Marcar ausente não escolhe motivo sozinho: Revisar fica bloqueado até escolher.
+  expect(screen.getByText("Ana: escolha o motivo.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Revisar" })).toBeDisabled();
+  await userEvent.selectOptions(screen.getAllByRole("combobox")[0], "1");
   await userEvent.type(screen.getAllByPlaceholderText("Hospital, UPA, casa…")[0], "Casa");
 
   await userEvent.click(screen.getByRole("button", { name: "Revisar" }));

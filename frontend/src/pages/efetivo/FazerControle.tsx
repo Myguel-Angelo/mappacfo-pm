@@ -138,7 +138,8 @@ function Chamada({
       }
       return {
         ...atual,
-        [cadete.id]: { motivo_id: String(motivos[0]?.id ?? ""), local: "", retorno: "" },
+        // Sem motivo pré-escolhido: quem faz a chamada precisa dizer o porquê.
+        [cadete.id]: { motivo_id: "", local: "", retorno: "" },
       };
     });
   }

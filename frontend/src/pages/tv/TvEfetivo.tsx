@@ -63,11 +63,21 @@ const COR_ESTADO = {
 function useTelaAcesa() {
   useEffect(() => {
     let trava: WakeLockSentinel | null = null;
+    let encerrado = false;
     async function pedir() {
+      // Uma trava por vez: o navegador solta a anterior quando a aba some; aqui só se pede de
+      // novo se ela já foi solta.
+      if (encerrado || document.visibilityState !== "visible" || !("wakeLock" in navigator)) {
+        return;
+      }
+      if (trava && !trava.released) return;
       try {
-        if (document.visibilityState === "visible" && "wakeLock" in navigator) {
-          trava = await navigator.wakeLock.request("screen");
+        const nova = await navigator.wakeLock.request("screen");
+        if (encerrado) {
+          void nova.release(); // a página saiu enquanto o pedido estava em andamento
+          return;
         }
+        trava = nova;
       } catch {
         // Navegador sem suporte ou sem permissão: a TV pode apagar pelo próprio timer.
       }
@@ -75,6 +85,7 @@ function useTelaAcesa() {
     void pedir();
     document.addEventListener("visibilitychange", pedir);
     return () => {
+      encerrado = true;
       document.removeEventListener("visibilitychange", pedir);
       void trava?.release();
     };
