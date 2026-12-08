@@ -3,7 +3,7 @@ from django.core.cache import cache
 
 from efetivo import gestao, services
 from efetivo.models import MotivoAusencia, PainelTV
-from tests.factories import EscalaFactory, TurmaFactory, UsuarioFactory
+from tests.factories import EscalaFactory, TurmaFactory, UsuarioFactory, cadete_antigo
 
 pytestmark = pytest.mark.django_db
 
@@ -38,7 +38,7 @@ def test_tv_mostra_so_o_que_a_tela_precisa(api, admin):
     turma = TurmaFactory(nome="Turma da TV")
     bruno = UsuarioFactory(cadete=True, turma=turma, nome_guerra="Bruno")
     UsuarioFactory(cadete=True, turma=turma)
-    cad = UsuarioFactory(cadete=True, perms=[services.PERM_CONTROLAR])
+    cad = cadete_antigo()
     EscalaFactory(data=services.dia_de_servico(), cadete=cad, funcao="CAD de Dia")
     motivo = MotivoAusencia.objects.get(nome="UPA")
     services.registrar_controle(
@@ -51,9 +51,16 @@ def test_tv_mostra_so_o_que_a_tela_precisa(api, admin):
     assert dados["nome_tv"] == "TV"
     cfo1 = next(t for t in dados["turmas"] if t["nome"] == "Turma da TV")
     assert (cfo1["efetivo"], cfo1["presentes"]) == (2, 1)
-    assert cfo1["ausentes"] == [
-        {"numerica": bruno.numerica, "nome_guerra": "Bruno", "motivo": "UPA"}
-    ]
+    assert cfo1["ausentes"] == 1
+    linha_bruno = next(c for c in cfo1["cadetes"] if c["nome_guerra"] == "Bruno")
+    assert linha_bruno == {
+        "numerica": bruno.numerica,
+        "nome_guerra": "Bruno",
+        "presente": False,
+        "motivo": "UPA",
+        "historico": ["sem_registro"] * 4 + ["ausente"],
+    }
+    assert dados["atualizado_em"] is not None
     assert "UPA da Cohab" not in resp.content.decode()  # local não sai na TV
 
 
@@ -84,7 +91,7 @@ def test_controle_aplicado_limpa_o_cache_da_tv(api, admin, django_capture_on_com
     cadete = UsuarioFactory(cadete=True)
     assert api.get(f"tv/{chave}/efetivo").json()["total"]["ausentes"] == 0
 
-    cad = UsuarioFactory(cadete=True, perms=[services.PERM_CONTROLAR])
+    cad = cadete_antigo()
     EscalaFactory(data=services.dia_de_servico(), cadete=cad, funcao="AUX de Oficial")
     motivo = MotivoAusencia.objects.get(nome="UPA")
     with django_capture_on_commit_callbacks(execute=True):

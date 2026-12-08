@@ -1,7 +1,7 @@
 from django.contrib import admin
 from simple_history.admin import SimpleHistoryAdmin
 
-from efetivo.models import Ausencia, ControleEfetivo, Escala, MotivoAusencia, PainelTV
+from efetivo.models import ControleEfetivo, Escala, MotivoAusencia, PainelTV, Presenca
 
 
 @admin.register(MotivoAusencia)
@@ -17,9 +17,9 @@ class EscalaAdmin(SimpleHistoryAdmin):
     list_select_related = ["cadete"]
 
 
-class AusenciaInline(admin.TabularInline):
-    model = Ausencia
-    raw_id_fields = ["cadete"]
+class PresencaInline(admin.TabularInline):
+    model = Presenca
+    raw_id_fields = ["cadete", "turma"]
     extra = 0
     can_delete = False
 
@@ -29,7 +29,7 @@ class ControleEfetivoAdmin(SimpleHistoryAdmin):
     list_display = ["id", "tipo", "status", "feito_por", "feito_em", "aplicado_em"]
     list_filter = ["status", "tipo"]
     raw_id_fields = ["feito_por", "decidido_por"]
-    inlines = [AusenciaInline]
+    inlines = [PresencaInline]
 
     def has_delete_permission(self, request, obj=None):
         return False

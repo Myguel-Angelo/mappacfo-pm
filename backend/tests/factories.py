@@ -107,3 +107,15 @@ class EscalaFactory(DjangoModelFactory):
     cadete = factory.SubFactory(UsuarioFactory, cadete=True)
     funcao = "CAD de Dia"
     turno = "24h"
+
+
+def turma_antiga(nome="CFO 3"):
+    """Turma do 3º ano (só cadetes a partir dele veem e fazem o controle do efetivo)."""
+    return TurmaFactory(nome=nome, ano_ingresso=timezone.localdate().year - 2)
+
+
+def cadete_antigo(**kwargs):
+    """Cadete do 3º ano com a permissão de controlar o efetivo."""
+    kwargs.setdefault("turma", turma_antiga())
+    kwargs.setdefault("perms", ["efetivo.controlar_efetivo"])
+    return UsuarioFactory(cadete=True, **kwargs)

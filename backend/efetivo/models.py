@@ -1,8 +1,8 @@
-"""Controle do efetivo: quem está fora da unidade, por quê e até quando.
+"""Controle do efetivo: a ficha de presença de cada dia de serviço.
 
-Todo cadete conta como presente. Cada controle é uma conferência completa (a lista de todos
-os ausentes naquele momento), e a situação vigente sai do último controle aplicado. Nada é
-guardado no cadete: ver efetivo/services.py.
+Cada controle é uma chamada completa de um dia: uma Presenca por cadete (presente ou ausente,
+com motivo). A ficha oficial do dia é o último controle aplicado nele, e os dias anteriores
+ficam guardados: é a memória que a TV e a página do efetivo mostram. Ver efetivo/services.py.
 """
 
 import uuid
@@ -13,6 +13,8 @@ from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
 from simple_history.models import HistoricalRecords
+
+from contas.models import Turma
 
 # Uma prévia de importação da escala vale tanto quanto a de cadetes.
 VALIDADE_PREVIA = timedelta(minutes=30)
@@ -122,8 +124,9 @@ class Escala(models.Model):
 
 
 class TipoControle(models.TextChoices):
-    DIRETO = "direto", "Direto"
-    INDIRETO = "indireto", "Indireto"
+    DIRETO = "direto", "Direto"  # o escalado do dia
+    INDIRETO = "indireto", "Indireto"  # cadete antigo; vale depois de confirmado
+    AJUSTE = "ajuste", "Ajuste"  # o administrador, em qualquer dia até hoje
 
 
 class StatusControle(models.TextChoices):
@@ -134,10 +137,10 @@ class StatusControle(models.TextChoices):
 
 
 class ControleEfetivo(models.Model):
-    """Uma conferência completa do efetivo: a lista de todos os ausentes naquele momento.
+    """A chamada de um dia de serviço: uma Presenca por cadete.
 
-    Direto vale na hora. Indireto fica pendente até o administrador ou um escalado do dia
-    confirmar.
+    Direto e ajuste valem na hora. Indireto fica pendente até o administrador ou o escalado
+    daquele dia confirmar. A ficha do dia é o último aplicado com aquele dia_servico.
     """
 
     Tipo = TipoControle
@@ -147,7 +150,7 @@ class ControleEfetivo(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="controles_feitos"
     )
     feito_em = models.DateTimeField(auto_now_add=True)
-    # Dia de serviço em que foi feito: quem estava escalado nele pode confirmar o indireto.
+    # O dia de serviço que esta chamada registra.
     dia_servico = models.DateField()
     tipo = models.CharField(max_length=10, choices=Tipo)
     status = models.CharField(max_length=10, choices=Status)
@@ -188,9 +191,10 @@ class ControleEfetivo(models.Model):
                 | (~Q(status="aplicado") & Q(aplicado_em__isnull=True)),
                 name="controle_aplicado_em",
             ),
-            # Direto nasce aplicado, sem decisão de ninguém.
+            # Direto e ajuste nascem aplicados, sem decisão de ninguém.
             models.CheckConstraint(
-                condition=~Q(tipo="direto") | Q(status="aplicado", decidido_por__isnull=True),
+                condition=~Q(tipo__in=["direto", "ajuste"])
+                | Q(status="aplicado", decidido_por__isnull=True),
                 name="controle_direto_aplicado",
             ),
             # Rejeitado tem motivo.
@@ -199,38 +203,56 @@ class ControleEfetivo(models.Model):
                 name="controle_rejeicao_com_motivo",
             ),
         ]
-        indexes = [models.Index(fields=["status", "aplicado_em"])]
+        indexes = [
+            models.Index(fields=["status", "aplicado_em"]),
+            models.Index(fields=["dia_servico", "status", "aplicado_em"]),
+        ]
 
     def __str__(self):
         return f"Controle {self.get_tipo_display().lower()} #{self.pk} ({self.status})"
 
 
-class Ausencia(models.Model):
+class Presenca(models.Model):
+    """Um cadete numa chamada: presente, ou ausente com motivo, local e retorno. A turma fica
+    gravada como estava no dia: mudar o cadete de turma depois não muda o passado."""
+
     controle = models.ForeignKey(
-        ControleEfetivo, on_delete=models.PROTECT, related_name="ausencias"
+        ControleEfetivo, on_delete=models.PROTECT, related_name="presencas"
     )
     cadete = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="ausencias"
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="presencas"
     )
-    motivo = models.ForeignKey(MotivoAusencia, on_delete=models.PROTECT, related_name="ausencias")
-    local = models.CharField(max_length=120)
-    # Vazio: vale até alguém tirar o cadete da lista (internação sem previsão, por exemplo).
+    turma = models.ForeignKey(Turma, on_delete=models.PROTECT, related_name="presencas")
+    presente = models.BooleanField(default=True)
+    motivo = models.ForeignKey(
+        MotivoAusencia,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="presencas",
+    )
+    local = models.CharField(max_length=120, blank=True)
+    # Vazio: sem previsão de volta. Só para ausente.
     retorno = models.DateField(null=True, blank=True)
     history = HistoricalRecords()
 
     class Meta:
-        ordering = ["cadete__turma__nome", "cadete__numerica"]
-        verbose_name = "ausência"
-        verbose_name_plural = "ausências"
+        verbose_name = "presença"
+        verbose_name_plural = "presenças"
         constraints = [
             models.UniqueConstraint(
-                fields=["controle", "cadete"], name="ausencia_cadete_uma_vez_no_controle"
+                fields=["controle", "cadete"], name="presenca_cadete_uma_vez_no_controle"
             ),
-            models.CheckConstraint(condition=~Q(local=""), name="ausencia_local_preenchido"),
+            # Ausente tem motivo e local; presente não tem nada disso.
+            models.CheckConstraint(
+                condition=Q(presente=False, motivo__isnull=False) & ~Q(local="")
+                | Q(presente=True, motivo__isnull=True, local="", retorno__isnull=True),
+                name="presenca_ausente_com_motivo",
+            ),
         ]
 
     def __str__(self):
-        return f"{self.cadete} — {self.motivo}"
+        return f"{self.cadete} — {'presente' if self.presente else self.motivo}"
 
 
 # TV

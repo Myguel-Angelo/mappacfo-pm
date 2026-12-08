@@ -206,7 +206,7 @@ def analisar(linhas: list[dict], inicio: date, fim: date) -> list[dict]:
     por_base: dict[str, list] = {}
     for c in cadetes:
         por_base.setdefault(_base(num.chave(c.numerica)), []).append(c)
-    fora = {a.cadete_id: a for a in services.ausencias_vigentes()}
+    fora = services.ausentes_em(services.dia_de_servico())
 
     vistos: dict[tuple, int] = {}
     resultado = []

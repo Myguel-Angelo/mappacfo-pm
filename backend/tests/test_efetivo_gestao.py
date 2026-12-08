@@ -4,7 +4,7 @@ import pytest
 
 from efetivo import services
 from efetivo.models import Escala, MotivoAusencia
-from tests.factories import EscalaFactory, UsuarioFactory
+from tests.factories import EscalaFactory, UsuarioFactory, cadete_antigo, turma_antiga
 
 pytestmark = pytest.mark.django_db
 
@@ -17,7 +17,7 @@ def admin(api):
 
 
 def test_gestao_exige_gerenciar_efetivo(api):
-    antigo = UsuarioFactory(cadete=True, perms=[services.PERM_CONTROLAR])
+    antigo = cadete_antigo()
     api.login(antigo.numerica)
     assert api.get("efetivo/gestao/motivos").status_code == 403
     assert api.get("efetivo/gestao/escala").status_code == 403
@@ -109,7 +109,7 @@ def test_so_cadete_ativo_entra_na_escala(api, admin):
 
 
 def test_painel_da_e_tira_controlar_efetivo(api, admin):
-    cadete = UsuarioFactory(cadete=True)
+    cadete = UsuarioFactory(cadete=True, turma=turma_antiga())
     resp = api.patch(f"admin/usuarios/{cadete.pk}", {"controlar_efetivo": True})
     assert resp.status_code == 200
     assert resp.json()["controlar_efetivo"] is True
@@ -129,7 +129,7 @@ def test_painel_da_e_tira_controlar_efetivo(api, admin):
 
 
 def test_controles_aparecem_na_auditoria(api, admin):
-    antigo = UsuarioFactory(cadete=True, perms=[services.PERM_CONTROLAR])
+    antigo = cadete_antigo()
     services.registrar_controle(antigo, "indireto", [])
     itens = api.get("admin/auditoria?tipo=controle").json()["items"]
     assert itens and "Controle indireto" in itens[0]["descricao"]

@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
@@ -12,12 +12,12 @@ from core.permissoes import exigir
 from core.schemas import ErroOut
 from efetivo import gestao, importacao, services
 from efetivo.models import (
-    Ausencia,
     ControleEfetivo,
     Escala,
     ImportacaoEscala,
     MotivoAusencia,
     PainelTV,
+    Presenca,
 )
 from efetivo.schemas import (
     CadeteEfetivoOut,
@@ -35,12 +35,12 @@ from efetivo.schemas import (
     MotivoGestaoOut,
     MotivoIn,
     MotivoOut,
+    PainelOut,
     PainelTvCriadoOut,
     PainelTvIn,
     PainelTvOut,
     RejeitarIn,
     ResultadoImportacaoEscalaOut,
-    SituacaoOut,
 )
 
 Usuario = get_user_model()
@@ -52,18 +52,23 @@ LIMITE_CONTROLES = 50
 
 
 def _pode_ver(usuario):
-    """Ver o efetivo: quem controla (cadete antigo) ou quem gerencia."""
-    if not (usuario.has_perm(services.PERM_CONTROLAR) or usuario.has_perm(services.PERM_GERENCIAR)):
+    """Ver o efetivo: cadete do 3º ano em diante com a permissão, ou o administrador."""
+    if not services.pode_ver(usuario):
         raise SemPermissao
 
 
 def _controles():
-    return ControleEfetivo.objects.select_related("feito_por", "decidido_por").prefetch_related(
-        Prefetch(
-            "ausencias",
-            queryset=Ausencia.objects.select_related("cadete__turma", "motivo").order_by(
-                "cadete__turma__nome", "cadete__numerica"
-            ),
+    return (
+        ControleEfetivo.objects.select_related("feito_por", "decidido_por")
+        .annotate(efetivo=Count("presencas"))
+        .prefetch_related(
+            Prefetch(
+                "presencas",
+                queryset=Presenca.objects.filter(presente=False)
+                .select_related("cadete__turma", "motivo")
+                .order_by("turma__nome", "cadete__numerica"),
+                to_attr="lista_ausentes",
+            )
         )
     )
 
@@ -76,20 +81,28 @@ def _controles_visiveis(usuario):
     return qs.filter(feito_por=usuario)
 
 
-@router.get("/situacao", response={200: SituacaoOut, 403: ErroOut})
-def situacao(request):
+@router.get("/painel", response={200: PainelOut, 403: ErroOut})
+def painel(request, dia: date | None = None):
+    """A ficha de um dia (padrão: o dia de serviço atual), por turma, com os últimos dias de
+    cada cadete."""
     _pode_ver(request.user)
-    dia = services.dia_de_servico()
+    hoje = services.dia_de_servico()
+    dia = min(dia or hoje, hoje)
     pode_decidir = services.pode_decidir(request.user)
     pendentes = (
-        ControleEfetivo.objects.filter(status=ControleEfetivo.Status.PENDENTE).count()
+        ControleEfetivo.objects.filter(
+            status=ControleEfetivo.Status.PENDENTE,
+            **({} if services.pode_gerenciar(request.user) else {"dia_servico": hoje}),
+        ).count()
         if pode_decidir
         else 0
     )
     return {
-        **services.resumo(),
-        "dia_servico": dia,
-        "pode_direto": services.pode_controle_direto(request.user, dia),
+        **services.painel(dia),
+        "hoje": hoje,
+        "pode_direto": dia == hoje and services.pode_controle_direto(request.user, hoje),
+        "pode_indireto": dia == hoje and services.pode_controlar(request.user),
+        "pode_ajustar": services.pode_gerenciar(request.user),
         "pode_decidir": pode_decidir,
         "pendentes": pendentes,
         "escalados": services.escala_do_dia(dia),
@@ -98,7 +111,7 @@ def situacao(request):
 
 @router.get("/cadetes", response={200: list[CadeteEfetivoOut], 403: ErroOut})
 def listar_cadetes(request):
-    """Cadetes ativos de turmas ativas, para montar o formulário do controle."""
+    """Cadetes ativos de turmas ativas (formulários da escala)."""
     _pode_ver(request.user)
     return (
         Usuario.objects.cadetes()
@@ -121,6 +134,8 @@ def listar_controles(request, filtros: Query[ControleFiltros]):
     qs = _controles_visiveis(request.user)
     if filtros.status is not None:
         qs = qs.filter(status=filtros.status)
+    if filtros.dia is not None:
+        qs = qs.filter(dia_servico=filtros.dia)
     return qs.order_by("-feito_em")[:LIMITE_CONTROLES]
 
 
@@ -130,6 +145,7 @@ def registrar_controle(request, dados: ControleIn):
         request.user,
         dados.tipo,
         [services.AusenciaIn(**a.dict()) for a in dados.ausencias],
+        dia=dados.dia,
     )
     return Status(201, _controles().get(pk=controle.pk))
 
@@ -161,7 +177,7 @@ def _gestor(request):
 
 
 def _motivos():
-    return MotivoAusencia.objects.annotate(total_ausencias=Count("ausencias")).order_by(
+    return MotivoAusencia.objects.annotate(total_ausencias=Count("presencas")).order_by(
         "-ativo", "nome"
     )
 

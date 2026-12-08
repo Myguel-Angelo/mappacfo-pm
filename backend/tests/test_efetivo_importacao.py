@@ -8,7 +8,13 @@ from django.utils import timezone
 from core.erros import RegraViolada
 from efetivo import importacao, services
 from efetivo.models import Escala, ImportacaoEscala
-from tests.factories import EscalaFactory, TurmaFactory, UsuarioFactory
+from tests.factories import (
+    EscalaFactory,
+    TurmaFactory,
+    UsuarioFactory,
+    cadete_antigo,
+    turma_antiga,
+)
 from tests.pdf_simples import gerar_pdf
 
 pytestmark = pytest.mark.django_db
@@ -44,7 +50,7 @@ ESCALA = [
 
 @pytest.fixture
 def cadetes():
-    cfo2, cfo3 = TurmaFactory(nome="CFO 2"), TurmaFactory(nome="CFO 3")
+    cfo2, cfo3 = TurmaFactory(nome="CFO 2"), turma_antiga("CFO 3")
     return {
         "wenderson": UsuarioFactory(
             cadete=True, turma=cfo3, numerica="´10/24´", nome_guerra="Wenderson"
@@ -164,7 +170,7 @@ def test_previa_casa_pela_numerica(api, admin, cadetes):
 
 
 def test_previa_exige_gerenciar_efetivo(api):
-    antigo = UsuarioFactory(cadete=True, perms=[services.PERM_CONTROLAR])
+    antigo = cadete_antigo()
     api.login(antigo.numerica)
     assert enviar(api, gerar_pdf(ESCALA)).status_code == 403
 
@@ -321,7 +327,7 @@ def test_avisa_o_dia_sem_controle_direto(api, admin, cadetes):
 
 
 def test_avisa_cadete_escalado_que_esta_fora(api, admin, cadetes):
-    cad = UsuarioFactory(cadete=True, perms=[services.PERM_CONTROLAR])
+    cad = cadete_antigo()
     EscalaFactory(data=services.dia_de_servico(), cadete=cad, funcao="CAD de Dia")
     from efetivo.models import MotivoAusencia
 

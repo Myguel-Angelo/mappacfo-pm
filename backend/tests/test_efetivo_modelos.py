@@ -2,7 +2,7 @@ import pytest
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from efetivo.models import Ausencia, ControleEfetivo, MotivoAusencia
+from efetivo.models import ControleEfetivo, MotivoAusencia, Presenca
 from tests.factories import EscalaFactory, UsuarioFactory
 
 pytestmark = pytest.mark.django_db
@@ -70,17 +70,21 @@ def test_rejeitado_precisa_de_motivo():
     _falha(tipo="indireto", status="rejeitado", aplicado_em=None, decidido_por=UsuarioFactory())
 
 
-def test_cadete_uma_vez_por_controle_e_local_obrigatorio():
+def test_presenca_uma_vez_por_controle_e_ausente_com_motivo_e_local():
     controle = _controle()
     cadete = UsuarioFactory(cadete=True)
     motivo = MotivoAusencia.objects.get(nome="UPA")
-    Ausencia.objects.create(controle=controle, cadete=cadete, motivo=motivo, local="UPA Cohab")
+    Presenca.objects.create(controle=controle, cadete=cadete, turma=cadete.turma)
     with pytest.raises(IntegrityError), transaction.atomic():
-        Ausencia.objects.create(controle=controle, cadete=cadete, motivo=motivo, local="Casa")
-    with pytest.raises(IntegrityError), transaction.atomic():
-        Ausencia.objects.create(
-            controle=controle, cadete=UsuarioFactory(cadete=True), motivo=motivo, local=""
-        )
+        Presenca.objects.create(controle=controle, cadete=cadete, turma=cadete.turma)
+    outro = UsuarioFactory(cadete=True)
+    for dados in [
+        {"presente": False},  # ausente sem motivo
+        {"presente": False, "motivo": motivo},  # ausente sem local
+        {"presente": True, "motivo": motivo, "local": "UPA"},  # presente com motivo
+    ]:
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Presenca.objects.create(controle=controle, cadete=outro, turma=outro.turma, **dados)
 
 
 def test_cadete_uma_vez_por_dia_na_escala():

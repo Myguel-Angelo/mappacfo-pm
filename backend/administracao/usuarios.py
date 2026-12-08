@@ -115,6 +115,14 @@ PERM_CONTROLAR_EFETIVO = "efetivo.controlar_efetivo"
 
 
 def _aplicar_permissao(usuario, codigo: str, valor: bool):
+    if codigo == PERM_CONTROLAR_EFETIVO and valor:
+        from efetivo.services import cadete_antigo  # o app efetivo depende deste, não o contrário
+
+        if not cadete_antigo(usuario):
+            raise RegraViolada(
+                f"{usuario.nome_guerra}: o controle do efetivo é só para cadetes do 3º ano "
+                "em diante."
+            )
     perm = _permissao(codigo)
     if valor:
         usuario.user_permissions.add(perm)

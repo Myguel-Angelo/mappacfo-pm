@@ -31,19 +31,28 @@ class MotivoOut(Schema):
     nome: str
 
 
-class AusenciaOut(Schema):
-    cadete: CadeteEfetivoOut
-    motivo: MotivoOut
+Estado = Literal["presente", "ausente", "sem_registro"]
+
+
+class CadetePainelOut(Schema):
+    id: int
+    numerica: str
+    nome_guerra: str
+    nome: str
+    presente: bool
+    motivo: MotivoOut | None
     local: str
     retorno: date | None
+    historico: list[Estado]  # um por dia de dias_historico (o último é o dia do painel)
 
 
-class TurmaEfetivoOut(Schema):
+class TurmaPainelOut(Schema):
     id: int
     nome: str
     efetivo: int
     presentes: int
-    ausentes: list[AusenciaOut]
+    ausentes: int
+    cadetes: list[CadetePainelOut]  # em ordem de numérica
 
 
 class TotalOut(Schema):
@@ -58,15 +67,29 @@ class EscaladoOut(Schema):
     turno: Turno
 
 
-class SituacaoOut(Schema):
-    atualizado_em: datetime | None
-    turmas: list[TurmaEfetivoOut]
+class RegistroOut(Schema):
+    """A ficha oficial do dia (o último controle aplicado nele)."""
+
+    id: int
+    tipo: ControleEfetivo.Tipo
+    feito_por: PessoaCurtaOut
+    aplicado_em: datetime
+    decidido_por: PessoaCurtaOut | None
+
+
+class PainelOut(Schema):
+    dia: date  # o dia mostrado
+    hoje: date  # o dia de serviço atual
+    dias_historico: list[date]
+    registro: RegistroOut | None  # None: o dia ainda não tem chamada (as linhas são projeção)
+    turmas: list[TurmaPainelOut]
     total: TotalOut
-    dia_servico: date
-    pode_direto: bool  # escalado agora numa função que faz o controle direto
-    pode_decidir: bool  # confirma ou rejeita indiretos
+    pode_direto: bool  # escalado hoje numa função do direto
+    pode_indireto: bool  # cadete antigo com a permissão
+    pode_ajustar: bool  # administrador: corrige qualquer dia até hoje
+    pode_decidir: bool  # confirma ou rejeita indiretos de hoje
     pendentes: int  # indiretos esperando decisão (só para quem pode decidir; senão 0)
-    escalados: list[EscaladoOut]
+    escalados: list[EscaladoOut]  # de serviço no dia mostrado
 
 
 class AusenciaIn(Schema):
@@ -78,7 +101,15 @@ class AusenciaIn(Schema):
 
 class ControleIn(Schema):
     tipo: ControleEfetivo.Tipo
+    dia: date | None = None  # só no ajuste; direto e indireto são sempre do dia de serviço
     ausencias: list[AusenciaIn] = Field(max_length=500)
+
+
+class AusenteOut(Schema):
+    cadete: CadeteEfetivoOut
+    motivo: MotivoOut
+    local: str
+    retorno: date | None
 
 
 class ControleOut(Schema):
@@ -92,11 +123,17 @@ class ControleOut(Schema):
     decidido_em: datetime | None
     motivo_rejeicao: str
     aplicado_em: datetime | None
-    ausencias: list[AusenciaOut]
+    efetivo: int  # cadetes na chamada
+    ausentes: list[AusenteOut]
+
+    @staticmethod
+    def resolve_ausentes(obj):
+        return obj.lista_ausentes
 
 
 class ControleFiltros(Schema):
     status: ControleEfetivo.Status | None = None
+    dia: date | None = None
 
 
 class RejeitarIn(Schema):

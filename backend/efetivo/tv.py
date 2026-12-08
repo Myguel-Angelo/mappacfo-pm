@@ -1,12 +1,13 @@
 """Endpoint da TV: sem login, pela chave do painel.
 
-A resposta traz só o que a tela mostra (turma, totais, nome de guerra e motivo dos
-ausentes): nem local nem retorno. Dez TVs consultando a cada 15 s não podem virar dez
-consultas pesadas, então o resumo fica alguns segundos em cache, e cada IP tem um limite de
-requisições.
+A resposta traz só o que a tela mostra (turma, totais e, de cada cadete, numérica, nome de
+guerra, motivo da ausência e os últimos dias): nem local nem retorno. Dez TVs consultando a
+cada 15 s não podem virar dez consultas pesadas, então o resumo fica alguns segundos em cache,
+e cada IP tem um limite de requisições.
 """
 
 from datetime import date, datetime
+from typing import Literal
 
 from django.conf import settings
 from django.core.cache import cache
@@ -33,17 +34,20 @@ class LimitePorIp(AnonRateThrottle):
 router = Router(tags=["tv"], auth=None, throttle=[LimitePorIp("120/m")])
 
 
-class TvAusenteOut(Schema):
+class TvCadeteOut(Schema):
     numerica: str
     nome_guerra: str
-    motivo: str
+    presente: bool
+    motivo: str | None  # só o nome do motivo; local e retorno não saem na TV
+    historico: list[Literal["presente", "ausente", "sem_registro"]]
 
 
 class TvTurmaOut(Schema):
     nome: str
     efetivo: int
     presentes: int
-    ausentes: list[TvAusenteOut]
+    ausentes: int
+    cadetes: list[TvCadeteOut]  # em ordem de numérica
 
 
 class TvTotalOut(Schema):
@@ -54,33 +58,39 @@ class TvTotalOut(Schema):
 
 class TvEfetivoOut(Schema):
     nome_tv: str
-    atualizado_em: datetime | None  # último controle aplicado
-    dia_servico: date
+    dia: date  # o dia de serviço
+    dias_historico: list[date]
+    atualizado_em: datetime | None  # a chamada de hoje; None = ainda não feita
     turmas: list[TvTurmaOut]
     total: TvTotalOut
 
 
 def _resumo_da_tv() -> dict:
-    resumo = services.resumo()
+    painel = services.painel()
+    registro = painel["registro"]
     return {
-        "atualizado_em": resumo["atualizado_em"],
-        "dia_servico": services.dia_de_servico(),
-        "total": resumo["total"],
+        "dia": painel["dia"],
+        "dias_historico": painel["dias_historico"],
+        "atualizado_em": registro.aplicado_em if registro else None,
+        "total": painel["total"],
         "turmas": [
             {
                 "nome": t["nome"],
                 "efetivo": t["efetivo"],
                 "presentes": t["presentes"],
-                "ausentes": [
+                "ausentes": t["ausentes"],
+                "cadetes": [
                     {
-                        "numerica": a.cadete.numerica,
-                        "nome_guerra": a.cadete.nome_guerra,
-                        "motivo": a.motivo.nome,
+                        "numerica": c["numerica"],
+                        "nome_guerra": c["nome_guerra"],
+                        "presente": c["presente"],
+                        "motivo": c["motivo"].nome if c["motivo"] else None,
+                        "historico": c["historico"],
                     }
-                    for a in t["ausentes"]
+                    for c in t["cadetes"]
                 ],
             }
-            for t in resumo["turmas"]
+            for t in painel["turmas"]
         ],
     }
 
