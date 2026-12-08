@@ -38,3 +38,43 @@ export function rotuloCurtoDia(iso: string) {
 export function diasDoPeriodo(inicio: string, quantidade: number) {
   return Array.from({ length: quantidade }, (_, i) => somarDias(inicio, i));
 }
+
+/** Dias corridos de `de` até `ate` (datas "AAAA-MM-DD"), sem passar pelo fuso. */
+export function diasEntre(de: string, ate: string) {
+  const utc = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+  return Math.round((utc(ate) - utc(de)) / 86_400_000);
+}
+
+/** O início da semana de 7 dias, contada a partir de `referencia`, que contém `dia`. */
+export function semanaQueContem(referencia: string, dia: string) {
+  return somarDias(referencia, Math.floor(diasEntre(referencia, dia) / 7) * 7);
+}
+
+const diaLongo = new Intl.DateTimeFormat("pt-BR", { weekday: "long" });
+
+/** "2026-12-08" → "terça". */
+export function nomeDoDia(iso: string) {
+  return diaLongo.format(new Date(`${iso.slice(0, 10)}T12:00:00`)).replace("-feira", "");
+}
+
+// "Ver a partir de" da página Escala: guardado no navegador, por usuário, para valer depois de
+// trocar de página, recarregar ou sair.
+const chaveReferencia = (usuario: string) => `mappa:escala:ver-a-partir-de:${usuario}`;
+
+export function lerReferenciaEscala(usuario: string): string | null {
+  try {
+    const valor = localStorage.getItem(chaveReferencia(usuario));
+    return valor && /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor : null;
+  } catch {
+    return null; // navegador sem armazenamento (modo restrito): fica no padrão
+  }
+}
+
+export function gravarReferenciaEscala(usuario: string, valor: string | null) {
+  try {
+    if (valor) localStorage.setItem(chaveReferencia(usuario), valor);
+    else localStorage.removeItem(chaveReferencia(usuario));
+  } catch {
+    // sem armazenamento: a escolha vale só enquanto a página estiver aberta
+  }
+}

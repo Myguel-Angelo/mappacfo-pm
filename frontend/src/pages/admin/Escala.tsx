@@ -6,9 +6,10 @@ import {
   Plus,
   Repeat,
   Trash2,
+  X,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { toast } from "sonner";
 
 import { useEditarEscala, useEscalar, useGestaoEscala, useTirarDaEscala } from "@/api/efetivo";
@@ -18,52 +19,66 @@ import { Carregando, ErroCarregar } from "@/components/estados";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { diaDeServicoHoje, diasDoPeriodo, tercaDaSemana } from "@/lib/escala";
+import { useUsuario } from "@/auth/sessao";
+import {
+  diaDeServicoHoje,
+  diasDoPeriodo,
+  gravarReferenciaEscala,
+  lerReferenciaEscala,
+  nomeDoDia,
+  semanaQueContem,
+  tercaDaSemana,
+} from "@/lib/escala";
 import { formatarData, formatarDiaDaSemana, ROTULO_TURNO, somarDias } from "@/lib/formato";
 import { DialogConfirmar } from "@/pages/admin/comum";
 import { AbasDosDias, FormularioLinha } from "@/pages/admin/escalaComum";
 
 type Editando = { tipo: "novo"; data: string } | { tipo: "trocar"; item: EscalaItem };
 
-const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
-
 export function Escala() {
+  const usuario = useUsuario();
   const hoje = diaDeServicoHoje();
-  // A semana da escala vai de terça a segunda; o seletor deixa ver a partir de qualquer dia.
-  // O início e o dia aberto ficam na URL: recarregar a página mantém o que foi escolhido.
-  const [parametros, setParametros] = useSearchParams();
-  const pedido = parametros.get("inicio") ?? "";
-  const inicio = DATA_ISO.test(pedido) ? pedido : tercaDaSemana(hoje);
+  // "Ver a partir de" é uma escolha fixa (guardada no navegador, por usuário). Sem ela, a semana
+  // vai de terça a segunda, como o PDF da P/1. Os botões só mudam a semana exibida.
+  const [referencia, setReferencia] = useState(() => lerReferenciaEscala(usuario.numerica));
+  const [inicio, setInicio] = useState(() => referencia ?? tercaDaSemana(hoje));
+  const [diaEscolhido, setDiaEscolhido] = useState<string | null>(null);
   const dias = diasDoPeriodo(inicio, 7);
-  const diaPedido = parametros.get("dia") ?? "";
-  const diaAberto = dias.includes(diaPedido) ? diaPedido : dias.includes(hoje) ? hoje : dias[0];
+  const diaAberto =
+    diaEscolhido && dias.includes(diaEscolhido)
+      ? diaEscolhido
+      : dias.includes(hoje)
+        ? hoje
+        : dias[0];
   const consulta = useGestaoEscala(inicio);
   const [editando, setEditando] = useState<Editando | null>(null);
   const [tirando, setTirando] = useState<EscalaItem | null>(null);
   const tirar = useTirarDaEscala();
 
-  function irPara(novoInicio: string) {
-    setParametros({ inicio: novoInicio }, { replace: true });
+  function fixarReferencia(valor: string | null) {
+    gravarReferenciaEscala(usuario.numerica, valor);
+    setReferencia(valor);
+    setInicio(valor ?? tercaDaSemana(hoje));
+    setDiaEscolhido(null);
   }
 
-  function abrirDia(dia: string) {
-    setParametros({ inicio, dia }, { replace: true });
-  }
+  // A semana de hoje contada a partir da escolha (ou de terça, sem escolha).
+  const semanaAtual = referencia ? semanaQueContem(referencia, hoje) : tercaDaSemana(hoje);
 
   const navegacao = (
     <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="outline" onClick={() => irPara(somarDias(inicio, -7))}>
+      <Button size="sm" variant="outline" onClick={() => setInicio(somarDias(inicio, -7))}>
         <ChevronLeft aria-hidden /> Anterior
       </Button>
       <Button
         size="sm"
         variant="outline"
-        // Sem parâmetros: a página volta a calcular a semana do dia de serviço.
-        onClick={() => setParametros({}, { replace: true })}
+        disabled={inicio === semanaAtual}
+        onClick={() => setInicio(semanaAtual)}
       >
         Semana atual
       </Button>
-      <Button size="sm" variant="outline" onClick={() => irPara(somarDias(inicio, 7))}>
+      <Button size="sm" variant="outline" onClick={() => setInicio(somarDias(inicio, 7))}>
         Próxima <ChevronRight aria-hidden />
       </Button>
     </div>
@@ -133,18 +148,29 @@ export function Escala() {
           <CalendarDays className="size-5 text-primary" aria-hidden />
           <p className="font-bold">
             {formatarData(inicio).slice(0, 5)} a {formatarData(somarDias(inicio, 6))}
-            <span className="ml-2 text-sm font-normal text-muted-foreground">terça a segunda</span>
+            <span className="ml-2 text-sm font-normal text-muted-foreground">
+              {nomeDoDia(inicio)} a {nomeDoDia(somarDias(inicio, 6))}
+            </span>
           </p>
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          Ver a partir de
-          <Input
-            type="date"
-            className="w-40"
-            value={inicio}
-            onChange={(e) => e.target.value && irPara(e.target.value)}
-          />
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-sm">
+            Ver a partir de
+            <Input
+              type="date"
+              className="w-40"
+              value={referencia ?? ""}
+              onChange={(e) => e.target.value && fixarReferencia(e.target.value)}
+            />
+          </label>
+          {referencia ? (
+            <Button size="sm" variant="ghost" onClick={() => fixarReferencia(null)}>
+              <X aria-hidden /> Voltar ao padrão
+            </Button>
+          ) : (
+            <span className="text-xs text-muted-foreground">padrão: terça a segunda</span>
+          )}
+        </div>
       </section>
 
       {consulta.isPending ? (
@@ -154,7 +180,7 @@ export function Escala() {
       ) : (
         <AbasDosDias
           valor={diaAberto}
-          onChange={abrirDia}
+          onChange={setDiaEscolhido}
           hoje={hoje}
           dias={dias.map((dia) => {
             const quantidade = consulta.data.filter((e) => e.data === dia).length;
