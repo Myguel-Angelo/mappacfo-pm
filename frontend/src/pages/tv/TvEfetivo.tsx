@@ -20,7 +20,7 @@ export const SEGUNDOS_POR_TURMA = 30;
 const CORES_TURMA = [
   "from-sky-500 to-sky-700",
   "from-violet-500 to-violet-700",
-  "from-amber-400 to-amber-600",
+  "from-blue-800 to-indigo-950",
   "from-teal-500 to-teal-700",
   "from-pink-500 to-pink-700",
 ];
@@ -335,8 +335,7 @@ function Rodape({ dados }: { dados: Dados }) {
       <span className="ml-8 flex items-center gap-3 text-lg text-slate-300">
         <span className="size-3.5 rounded-full bg-emerald-400" /> presente
         <span className="size-3.5 rounded-full bg-red-500" /> ausente
-        <span className="size-3.5 rounded-full bg-slate-600" /> sem chamada · últimos{" "}
-        {dados.dias_historico.length} dias
+        <span className="size-3.5 rounded-full bg-slate-600" /> sem chamada
       </span>
     </footer>
   );
