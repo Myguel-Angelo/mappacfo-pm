@@ -146,6 +146,7 @@ class TentativaRecuperacao(models.Model):
 
     SOLICITAR = "solicitar"
     REDEFINIR = "redefinir"
+    ENVIADO = "enviado"  # e-mail de link enviado a uma conta (chave = nome de guerra)
 
     tipo = models.CharField(max_length=10)
     chave = models.CharField(max_length=40, blank=True)  # nome de guerra normalizado

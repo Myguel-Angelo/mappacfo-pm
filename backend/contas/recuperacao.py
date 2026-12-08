@@ -10,9 +10,10 @@ e ao último login, então qualquer troca de senha ou login o invalida.
 
 Segurança:
 - Os dois dados precisam bater, exatos (sem a tolerância de erro de digitação do login).
-- Limite por IP e por nome em janela de 1 hora, contado no banco (vale para todos os workers).
+- Limites em janela de 1 hora, contados no banco com trava (valem para todos os workers e
+  para pedidos simultâneos): por IP, e e-mails por conta só para quem acertou os dois dados.
 - O endereço do link vem de settings.SITE_URL, nunca do Host da requisição.
-- Nada além do nome normalizado e do IP é guardado nas tentativas.
+- As tentativas guardam só o IP, ou o nome normalizado de uma conta que recebeu o e-mail.
 """
 
 import logging
@@ -26,7 +27,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.validators import validate_email
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
@@ -38,9 +39,12 @@ from core.erros import RegraViolada
 logger = logging.getLogger(__name__)
 
 JANELA = timedelta(hours=1)
-LIMITE_POR_IP = 10  # pedidos por hora
-LIMITE_POR_NOME = 5  # pedidos por hora para o mesmo nome de guerra
-LIMITE_REDEFINIR_POR_IP = 20
+# Os limites por IP são só um freio de abuso: a academia inteira pode sair pelo mesmo IP, então
+# eles ficam folgados. O que protege a caixa de e-mail de alguém é o limite de envios por conta.
+LIMITE_POR_IP = 30  # pedidos de link por hora
+LIMITE_ENVIOS_POR_CONTA = 3  # e-mails de link por hora para a mesma conta
+LIMITE_REDEFINIR_POR_IP = 20  # links inválidos por hora (os que dão certo não contam)
+_TRAVA = 6_000_010  # pg_advisory_xact_lock: conferir e registrar o limite sem corrida
 
 MSG_LINK_INVALIDO = "Este link é inválido ou expirou. Peça um novo em “Esqueci minha senha”."
 
@@ -54,17 +58,45 @@ def _chave_do_texto(login: str) -> str:
     return ng.chave(resto)[:40]
 
 
-def _limitar(tipo: str, chave: str, ip: str | None, *, por_ip: int, por_nome: int | None) -> None:
-    """Confere os limites e registra o pedido. Pedido barrado não é registrado: o bloqueio
-    acaba quando a janela passa, em vez de se renovar a cada insistência."""
-    agora = timezone.now()
-    TentativaRecuperacao.objects.filter(criado_em__lt=agora - timedelta(days=1)).delete()
-    recentes = TentativaRecuperacao.objects.filter(tipo=tipo, criado_em__gte=agora - JANELA)
-    if ip is not None and recentes.filter(ip=ip).count() >= por_ip:
-        raise LimiteExcedido
-    if por_nome is not None and chave and recentes.filter(chave=chave).count() >= por_nome:
-        raise LimiteExcedido
-    TentativaRecuperacao.objects.create(tipo=tipo, chave=chave, ip=ip)
+def _recentes(tipo: str):
+    return TentativaRecuperacao.objects.filter(tipo=tipo, criado_em__gte=timezone.now() - JANELA)
+
+
+def _travar() -> None:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_TRAVA])
+
+
+def _barrar_por_ip(tipo: str, ip: str | None, limite: int, *, registrar: bool) -> None:
+    """Levanta LimiteExcedido se o IP já fez `limite` pedidos na janela; senão, registra o
+    pedido (se `registrar`). Pedido barrado não é registrado: o bloqueio acaba quando a janela
+    passa, em vez de se renovar a cada insistência. A trava serializa contar e registrar, então
+    pedidos simultâneos não furam o limite."""
+    with transaction.atomic():
+        _travar()
+        TentativaRecuperacao.objects.filter(
+            criado_em__lt=timezone.now() - timedelta(days=1)
+        ).delete()
+        if ip is not None and _recentes(tipo).filter(ip=ip).count() >= limite:
+            raise LimiteExcedido
+        if registrar:
+            TentativaRecuperacao.objects.create(tipo=tipo, ip=ip)
+
+
+def _pode_enviar(usuario: Usuario) -> bool:
+    """Limita os e-mails por conta. Só conta quem acertou nome e e-mail: assim ninguém tranca
+    a recuperação alheia só digitando o nome de outra pessoa. Passou do limite, não envia e a
+    resposta continua igual (nada revela que a conta existe)."""
+    with transaction.atomic():
+        _travar()
+        if _recentes(TentativaRecuperacao.ENVIADO).filter(chave=usuario.chave_login).count() >= (
+            LIMITE_ENVIOS_POR_CONTA
+        ):
+            return False
+        TentativaRecuperacao.objects.create(
+            tipo=TentativaRecuperacao.ENVIADO, chave=usuario.chave_login or ""
+        )
+        return True
 
 
 def localizar(login: str, email: str) -> Usuario | None:
@@ -111,20 +143,14 @@ def solicitar(login: str, email: str, ip: str | None) -> None:
     RegraViolada (e-mail com formato inválido) ou LimiteExcedido."""
     login = " ".join(login.split())
     email = email.strip()
-    _limitar(
-        TentativaRecuperacao.SOLICITAR,
-        _chave_do_texto(login),
-        ip,
-        por_ip=LIMITE_POR_IP,
-        por_nome=LIMITE_POR_NOME,
-    )
+    _barrar_por_ip(TentativaRecuperacao.SOLICITAR, ip, LIMITE_POR_IP, registrar=True)
     try:
         validate_email(email)
     except ValidationError:
         raise RegraViolada("Informe um e-mail válido.") from None
 
     usuario = localizar(login, email)
-    if usuario is None:
+    if usuario is None or not _pode_enviar(usuario):
         return
 
     corpo = (
@@ -152,9 +178,10 @@ def _usuario_do_link(uid: str, token: str) -> Usuario | None:
 def redefinir(uid: str, token: str, nova_senha: str, confirmacao: str, ip: str | None) -> None:
     """Troca a senha pelo link. Levanta RegraViolada (link ruim, senha fraca) ou
     LimiteExcedido."""
-    _limitar(TentativaRecuperacao.REDEFINIR, "", ip, por_ip=LIMITE_REDEFINIR_POR_IP, por_nome=None)
+    _barrar_por_ip(TentativaRecuperacao.REDEFINIR, ip, LIMITE_REDEFINIR_POR_IP, registrar=False)
     usuario = _usuario_do_link(uid, token)
     if usuario is None:
+        TentativaRecuperacao.objects.create(tipo=TentativaRecuperacao.REDEFINIR, ip=ip)
         raise RegraViolada(MSG_LINK_INVALIDO)
     if nova_senha != confirmacao:
         raise RegraViolada("A confirmação não confere com a nova senha.")
@@ -174,7 +201,11 @@ def redefinir(uid: str, token: str, nova_senha: str, confirmacao: str, ip: str |
         usuario.deve_trocar_senha = False  # a senha agora é só da pessoa
         usuario._change_reason = "Senha redefinida pelo e-mail"
         usuario.save(update_fields=["password", "deve_trocar_senha"])
-    axes_reset(username=usuario.numerica)  # quem esqueceu a senha costuma ter errado várias vezes
+    try:
+        # Quem esqueceu a senha costuma ter errado várias vezes: libera o bloqueio do axes.
+        axes_reset(username=usuario.numerica)
+    except Exception:  # a senha já mudou: um erro aqui não pode virar 500
+        logger.exception("Falha ao liberar o bloqueio do axes depois da redefinição")
 
     _despachar(
         "MAPPA CFO — sua senha foi alterada",

@@ -162,8 +162,9 @@ EFETIVO_DIAS_HISTORICO = env.int("EFETIVO_DIAS_HISTORICO", default=5)
 # Só saem por view autenticada. O volume precisa entrar no backup junto com o banco (fase 8).
 PRIVATE_STORAGE_ROOT = env("PRIVATE_STORAGE_ROOT", default="/data/privado")
 
-# Recuperação de senha por e-mail. Sem EMAIL_HOST o envio falha e a tela avisa que a
-# recuperação está indisponível (o administrador continua podendo redefinir a senha).
+# Recuperação de senha por e-mail. Sem EMAIL_HOST o envio falha e só o log da api mostra
+# (a resposta é sempre a mesma, para não revelar se há cadastro); o administrador continua
+# podendo redefinir a senha pelo painel.
 EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.smtp.EmailBackend")
 EMAIL_HOST = env("EMAIL_HOST", default="")
 EMAIL_PORT = env.int("EMAIL_PORT", default=587)

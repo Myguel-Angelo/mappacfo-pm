@@ -192,13 +192,20 @@ def test_envio_vai_para_segundo_plano_quando_ligado(api, fulano, settings, monke
 # --- limites ---------------------------------------------------------------------------------
 
 
-def test_o_mesmo_nome_tem_limite_por_hora(api, fulano):
-    for _ in range(recuperacao.LIMITE_POR_NOME):
+def test_digitar_o_nome_de_outra_pessoa_nao_tranca_a_recuperacao_dela(api, fulano):
+    for _ in range(10):
         assert pedir(api, email="errado@exemplo.com").status_code == 200
 
-    # a partir daqui nem o e-mail certo passa
-    assert pedir(api).status_code == 429
-    assert mail.outbox == []
+    assert pedir(api).status_code == 200
+    assert len(mail.outbox) == 1
+
+
+def test_emails_por_conta_tem_limite_por_hora_e_a_resposta_nao_muda(api, fulano):
+    respostas = [pedir(api) for _ in range(recuperacao.LIMITE_ENVIOS_POR_CONTA + 2)]
+
+    assert {r.status_code for r in respostas} == {200}
+    assert len({r.content for r in respostas}) == 1
+    assert len(mail.outbox) == recuperacao.LIMITE_ENVIOS_POR_CONTA
 
 
 def test_o_mesmo_ip_tem_limite_por_hora_mesmo_trocando_de_nome(api, fulano):
@@ -210,22 +217,23 @@ def test_o_mesmo_ip_tem_limite_por_hora_mesmo_trocando_de_nome(api, fulano):
 
 
 def test_limite_passa_com_a_janela(api, fulano):
-    for _ in range(recuperacao.LIMITE_POR_NOME):
-        pedir(api, email="errado@exemplo.com")
+    for n in range(recuperacao.LIMITE_POR_IP):
+        pedir(api, login=f"CAD NOME{n}")
     assert pedir(api).status_code == 429
 
     TentativaRecuperacao.objects.update(criado_em=timezone.now() - timedelta(hours=2))
 
     assert pedir(api).status_code == 200
+    assert len(mail.outbox) == 1
 
 
 def test_pedido_barrado_nao_renova_o_bloqueio(api, fulano):
-    for _ in range(recuperacao.LIMITE_POR_NOME):
-        pedir(api, email="errado@exemplo.com")
+    for n in range(recuperacao.LIMITE_POR_IP):
+        pedir(api, login=f"CAD NOME{n}")
     pedir(api)
     pedir(api)
 
-    assert TentativaRecuperacao.objects.count() == recuperacao.LIMITE_POR_NOME
+    assert TentativaRecuperacao.objects.count() == recuperacao.LIMITE_POR_IP
 
 
 def test_tentativas_velhas_sao_apagadas(api, fulano):
@@ -237,12 +245,15 @@ def test_tentativas_velhas_sao_apagadas(api, fulano):
     assert not TentativaRecuperacao.objects.filter(chave="x").exists()
 
 
-def test_so_guarda_nome_normalizado_e_ip(api, fulano):
-    pedir(api, login="CAD Fulano", email="qualquer@exemplo.com")
+def test_so_guarda_o_ip_e_o_nome_de_quem_recebeu(api, fulano):
+    pedir(api, login="CAD BELTRANO", email="qualquer@exemplo.com")
+    pedir(api, login="CAD Fulano")
 
-    [t] = TentativaRecuperacao.objects.all()
-    assert (t.chave, t.ip) == ("FULANO", "10.0.0.1")
-    assert "qualquer" not in str(t.__dict__)
+    solicitacoes = TentativaRecuperacao.objects.filter(tipo="solicitar")
+    assert {(t.chave, t.ip) for t in solicitacoes} == {("", "10.0.0.1")}
+    [enviado] = TentativaRecuperacao.objects.filter(tipo="enviado")
+    assert enviado.chave == "FULANO"
+    assert "qualquer" not in str(TentativaRecuperacao.objects.values())
 
 
 # --- redefinir pelo link ---------------------------------------------------------------------
@@ -363,11 +374,30 @@ def test_redefinir_exige_csrf(api, fulano, link):
     assert resp.status_code == 403
 
 
-def test_redefinir_tem_limite_por_ip(api, fulano):
+def test_redefinir_tem_limite_de_links_invalidos_por_ip(api, fulano):
     for _ in range(recuperacao.LIMITE_REDEFINIR_POR_IP):
         assert redefinir(api, "x", "y").status_code == 400
 
     assert redefinir(api, "x", "y").status_code == 429
+    assert redefinir(api, "x", "y", ip="10.0.0.2").status_code == 400
+
+
+def test_links_bons_nao_gastam_o_limite(api, fulano, link):
+    assert redefinir(api, *link).status_code == 200
+
+    assert TentativaRecuperacao.objects.filter(tipo="redefinir").count() == 0
+
+
+def test_falha_do_axes_nao_vira_500_depois_da_troca(api, fulano, link, monkeypatch):
+    def quebrar(**kwargs):
+        raise RuntimeError("axes fora do ar")
+
+    monkeypatch.setattr(recuperacao, "axes_reset", quebrar)
+
+    assert redefinir(api, *link).status_code == 200
+    fulano.refresh_from_db()
+    assert fulano.check_password(SENHA_NOVA)
+    assert len(mail.outbox) == 2  # o aviso de senha alterada ainda sai
 
 
 def test_troca_fica_no_historico_sem_a_senha(api, fulano, link):

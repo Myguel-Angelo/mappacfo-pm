@@ -212,3 +212,20 @@ def test_corpo_gigante_e_cortado_antes_de_ler(api_logada, armazenamento):
 
     assert resp.status_code == 413
     assert arquivos(armazenamento) == []
+
+
+def test_falha_ao_gravar_nao_deixa_arquivo_orfao(api_logada, usuario, armazenamento, monkeypatch):
+    original = type(usuario).save
+
+    def quebrar(self, *args, **kwargs):
+        if kwargs.get("update_fields") == ["foto"]:
+            raise RuntimeError("banco caiu")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(usuario), "save", quebrar)
+    api_logada.client.raise_request_exception = False
+
+    resp = enviar(api_logada, imagem())
+
+    assert resp.status_code == 500
+    assert arquivos(armazenamento) == []
