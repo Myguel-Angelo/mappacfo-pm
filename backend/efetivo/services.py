@@ -319,8 +319,13 @@ def _travar_controles():
 def _chamada(dia: date, ausencias: list[AusenciaIn]) -> list[Linha]:
     """A chamada completa do dia: quem está na ficha (ou no efetivo atual, numa ficha nova),
     todos presentes menos os ausentes informados."""
-    registro, linhas = ficha_do_dia(dia)
+    _, linhas = ficha_do_dia(dia)
     efetivo = {linha.cadete.pk: linha for linha in linhas}
+    if dia == dia_de_servico():
+        # Hoje a chamada é do efetivo atual: quem entrou (ou foi reativado) depois da última
+        # chamada do dia também entra, presente até que digam o contrário.
+        for cadete in cadetes_do_efetivo():
+            efetivo.setdefault(cadete.pk, Linha(cadete, cadete.turma, True))
 
     ids = [a.cadete_id for a in ausencias]
     if len(ids) != len(set(ids)):
@@ -395,8 +400,9 @@ def registrar_controle(
     else:
         raise RegraViolada("Tipo de controle inválido.")
 
-    if tipo != Tipo.INDIRETO:
-        _travar_controles()
+    # Todos os tipos passam pela trava: um indireto gravado ao mesmo tempo que um direto
+    # precisa ficar visível para quem marca os pendentes antigos como superados.
+    _travar_controles()
     chamada = _chamada(dia, ausencias)
     aplicado = tipo != Tipo.INDIRETO
     controle = ControleEfetivo.objects.create(
@@ -439,6 +445,11 @@ def _decidir(usuario, controle) -> ControleEfetivo:
         raise RegraViolada("Já houve uma chamada mais recente deste dia; faça uma nova.")
     if controle.status != Status.PENDENTE:
         raise RegraViolada("Este controle já foi decidido.")
+    ficha = registro_do_dia(controle.dia_servico)
+    if ficha is not None and ficha.aplicado_em > controle.feito_em:
+        # Defesa extra: a proposta é mais antiga que a ficha que vale; confirmar sobrescreveria
+        # uma chamada mais nova.
+        raise RegraViolada("Já houve uma chamada mais recente deste dia; faça uma nova.")
     return controle
 
 

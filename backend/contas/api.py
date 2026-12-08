@@ -17,6 +17,12 @@ class TurmaResumoOut(Schema):
     nome: str
 
 
+def pode_ver_efetivo(usuario) -> bool:
+    from efetivo.services import pode_ver  # o efetivo depende de contas, não o contrário
+
+    return pode_ver(usuario)
+
+
 class MeOut(Schema):
     numerica: str
     nome: str
@@ -27,6 +33,7 @@ class MeOut(Schema):
     grupos: list[str]
     permissoes: list[str]
     deve_trocar_senha: bool
+    ve_efetivo: bool  # cadete do 3º ano em diante com a permissão, ou administrador do efetivo
 
 
 class CsrfOut(Schema):
@@ -55,6 +62,7 @@ def dados_me(usuario):
         "grupos": sorted(usuario.groups.values_list("name", flat=True)),
         "permissoes": sorted(usuario.get_all_permissions()),
         "deve_trocar_senha": usuario.deve_trocar_senha,
+        "ve_efetivo": pode_ver_efetivo(usuario),
     }
 
 

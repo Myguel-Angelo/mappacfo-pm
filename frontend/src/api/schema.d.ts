@@ -1082,6 +1082,8 @@ export interface components {
             permissoes: string[];
             /** Deve Trocar Senha */
             deve_trocar_senha: boolean;
+            /** Ve Efetivo */
+            ve_efetivo: boolean;
         };
         /** TurmaResumoOut */
         TurmaResumoOut: {

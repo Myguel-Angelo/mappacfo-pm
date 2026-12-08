@@ -449,3 +449,31 @@ def test_meu_servico_mostra_a_equipe_so_para_quem_esta_escalado(api, hoje):
         "minhas_funcoes": [],
         "escalados": [],
     }
+
+
+# Correções da revisão
+
+
+def test_indireto_antigo_nao_confirma_por_cima_de_ficha_mais_nova(cad_de_dia, antigo, admin, hoje):
+    indireto = services.registrar_controle(antigo, "indireto", [])
+    services.registrar_controle(cad_de_dia, "direto", [])
+    # Simula a corrida: o indireto continuou pendente mesmo com uma ficha mais nova.
+    ControleEfetivo.objects.filter(pk=indireto.pk).update(status="pendente")
+    with pytest.raises(RegraViolada, match="mais recente"):
+        services.confirmar_controle(admin, indireto)
+
+
+def test_cadete_que_entra_no_meio_do_dia_entra_na_chamada(cad_de_dia, motivo):
+    services.registrar_controle(cad_de_dia, "direto", [])
+    novato = UsuarioFactory(cadete=True)
+    controle = services.registrar_controle(cad_de_dia, "direto", [fora(novato, motivo)])
+    assert controle.presencas.get(cadete=novato).presente is False
+
+
+def test_me_diz_quem_ve_o_efetivo(api):
+    antigo = cadete_antigo()
+    entrar(api, antigo)
+    assert api.get("auth/me").json()["ve_efetivo"] is True
+    api.post("auth/logout")
+    entrar(api, UsuarioFactory(cadete=True, perms=[services.PERM_CONTROLAR]))
+    assert api.get("auth/me").json()["ve_efetivo"] is False
