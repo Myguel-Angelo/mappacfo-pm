@@ -15,6 +15,13 @@ import { cn } from "@/lib/utils";
 
 export const SEGUNDOS_POR_TURMA = 30;
 
+const DIA_DA_SEMANA = new Intl.DateTimeFormat("pt-BR", { weekday: "long" });
+const DATA = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
 // Uma cor por turma, na ordem em que aparecem. Verde e vermelho ficam de fora: são de
 // presentes e ausentes.
 const CORES_TURMA = [
@@ -209,8 +216,16 @@ function Cabecalho({
           "Chamada de hoje ainda não feita"
         )}
       </p>
-      <p className="rounded-xl bg-white/10 px-5 py-2 text-5xl font-black tabular-nums">
-        {formatarHora(agora.toISOString())}
+      <p className="flex items-center gap-4 rounded-xl bg-white/10 px-5 py-2">
+        <span className="text-right leading-tight">
+          <span className="block text-lg text-sky-200 capitalize">
+            {DIA_DA_SEMANA.format(agora).replace("-feira", "")}
+          </span>
+          <span className="block text-2xl font-bold tabular-nums">{DATA.format(agora)}</span>
+        </span>
+        <span className="text-5xl font-black tabular-nums">
+          {formatarHora(agora.toISOString())}
+        </span>
       </p>
       {!telaCheia && (
         <button
