@@ -57,6 +57,22 @@ export function nomeDoDia(iso: string) {
   return diaLongo.format(new Date(`${iso.slice(0, 10)}T12:00:00`)).replace("-feira", "");
 }
 
+/**
+ * Data completa e plausível ("AAAA-MM-DD", de 2000 a 2100). Enquanto o ano é digitado, o campo
+ * de data entrega valores como "0202-12-03": eles não podem virar a data da escala.
+ */
+export function dataValida(iso: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const ano = Number(iso.slice(0, 4));
+  const data = new Date(`${iso}T12:00:00`);
+  return (
+    ano >= 2000 &&
+    ano <= 2100 &&
+    !Number.isNaN(data.getTime()) &&
+    data.toISOString().startsWith(iso.slice(0, 7))
+  );
+}
+
 // "Ver a partir de" da página Escala: guardado no navegador, por usuário, para valer depois de
 // trocar de página, recarregar ou sair.
 const chaveReferencia = (usuario: string) => `mappa:escala:ver-a-partir-de:${usuario}`;
@@ -64,7 +80,7 @@ const chaveReferencia = (usuario: string) => `mappa:escala:ver-a-partir-de:${usu
 export function lerReferenciaEscala(usuario: string): string | null {
   try {
     const valor = localStorage.getItem(chaveReferencia(usuario));
-    return valor && /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor : null;
+    return valor && dataValida(valor) ? valor : null;
   } catch {
     return null; // navegador sem armazenamento (modo restrito): fica no padrão
   }

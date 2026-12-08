@@ -17,7 +17,7 @@ export function hojeIso() {
   const hoje = new Date();
   const mes = String(hoje.getMonth() + 1).padStart(2, "0");
   const dia = String(hoje.getDate()).padStart(2, "0");
-  return `${hoje.getFullYear()}-${mes}-${dia}`;
+  return `${String(hoje.getFullYear()).padStart(4, "0")}-${mes}-${dia}`;
 }
 
 export const ROTULO_STATUS: Record<StatusAnotacao, string> = {
@@ -45,7 +45,7 @@ export function somarDias(iso: string, dias: number) {
   data.setDate(data.getDate() + dias);
   const mes = String(data.getMonth() + 1).padStart(2, "0");
   const dia = String(data.getDate()).padStart(2, "0");
-  return `${data.getFullYear()}-${mes}-${dia}`;
+  return `${String(data.getFullYear()).padStart(4, "0")}-${mes}-${dia}`;
 }
 
 const diaDaSemana = new Intl.DateTimeFormat("pt-BR", { weekday: "long" });

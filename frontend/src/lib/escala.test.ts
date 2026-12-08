@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from "vitest";
 
 import {
+  dataValida,
   diasEntre,
   gravarReferenciaEscala,
   lerReferenciaEscala,
@@ -34,4 +35,19 @@ test("a escolha fica guardada por usuário", () => {
   expect(lerReferenciaEscala("admin-b")).toBeNull();
   gravarReferenciaEscala("admin-a", null);
   expect(lerReferenciaEscala("admin-a")).toBeNull();
+});
+
+test("ano incompleto, enquanto se digita, não vale como data", () => {
+  expect(dataValida("2026-12-03")).toBe(true);
+  for (const parcial of ["0002-12-03", "0202-12-03", "2026-02-31", "20262-12-03", ""]) {
+    expect(dataValida(parcial)).toBe(false);
+  }
+  localStorage.setItem("mappa:escala:ver-a-partir-de:admin-a", "0202-12-03");
+  expect(lerReferenciaEscala("admin-a")).toBeNull();
+});
+
+test("somar dias mantém o ano com 4 dígitos", async () => {
+  const { somarDias } = await import("@/lib/formato");
+  expect(somarDias("0202-12-03", 1)).toBe("0202-12-04");
+  expect(somarDias("2026-12-31", 1)).toBe("2027-01-01");
 });

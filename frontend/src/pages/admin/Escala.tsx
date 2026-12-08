@@ -21,6 +21,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useUsuario } from "@/auth/sessao";
 import {
+  dataValida,
   diaDeServicoHoje,
   diasDoPeriodo,
   gravarReferenciaEscala,
@@ -41,6 +42,8 @@ export function Escala() {
   // "Ver a partir de" é uma escolha fixa (guardada no navegador, por usuário). Sem ela, a semana
   // vai de terça a segunda, como o PDF da P/1. Os botões só mudam a semana exibida.
   const [referencia, setReferencia] = useState(() => lerReferenciaEscala(usuario.numerica));
+  // O que está no campo, mesmo incompleto: só vira referência quando é uma data válida.
+  const [campoData, setCampoData] = useState(referencia ?? "");
   const [inicio, setInicio] = useState(() => referencia ?? tercaDaSemana(hoje));
   const [diaEscolhido, setDiaEscolhido] = useState<string | null>(null);
   const dias = diasDoPeriodo(inicio, 7);
@@ -58,6 +61,7 @@ export function Escala() {
   function fixarReferencia(valor: string | null) {
     gravarReferenciaEscala(usuario.numerica, valor);
     setReferencia(valor);
+    setCampoData(valor ?? "");
     setInicio(valor ?? tercaDaSemana(hoje));
     setDiaEscolhido(null);
   }
@@ -159,8 +163,11 @@ export function Escala() {
             <Input
               type="date"
               className="w-40"
-              value={referencia ?? ""}
-              onChange={(e) => e.target.value && fixarReferencia(e.target.value)}
+              value={campoData}
+              onChange={(e) => {
+                setCampoData(e.target.value);
+                if (dataValida(e.target.value)) fixarReferencia(e.target.value);
+              }}
             />
           </label>
           {referencia ? (
