@@ -17,6 +17,7 @@ export function usuario(dados: Partial<Me> = {}): Me {
     permissoes: [],
     deve_trocar_senha: false,
     ve_efetivo: false,
+    foto_url: null,
     ...dados,
   };
 }

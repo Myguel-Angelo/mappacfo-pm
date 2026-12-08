@@ -201,3 +201,14 @@ def test_foto_na_troca_de_senha_pendente_so_le(api, armazenamento):
 
     assert api.get(URL).status_code == 404  # leitura liberada (o menu mostra a foto)
     assert enviar(api, imagem()).status_code == 403
+
+
+def test_corpo_gigante_e_cortado_antes_de_ler(api_logada, armazenamento):
+    resp = api_logada.client.post(
+        URL,
+        {"arquivo": SimpleUploadedFile("f.jpg", b"0" * (4 * 1024 * 1024))},
+        headers={"X-CSRFToken": api_logada.cookies["csrftoken"].value},
+    )
+
+    assert resp.status_code == 413
+    assert arquivos(armazenamento) == []
