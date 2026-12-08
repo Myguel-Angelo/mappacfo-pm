@@ -130,8 +130,11 @@ def resumo(hoje: date | None = None) -> dict:
     15 segundos.
     """
     controle = ultimo_aplicado()
+    # Ordem explícita: consulta com Count ignora o Meta.ordering (CFO 1, CFO 2, CFO 3).
     turmas = list(
-        Turma.objects.filter(ativa=True).annotate(
+        Turma.objects.filter(ativa=True)
+        .order_by("nome")
+        .annotate(
             efetivo=Count(
                 "usuarios",
                 filter=Q(usuarios__is_active=True, usuarios__groups__name=GRUPO_CADETE),

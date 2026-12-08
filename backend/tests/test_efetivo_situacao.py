@@ -154,3 +154,10 @@ def test_resumo_por_turma_e_total(django_assert_max_num_queries):
     assert {a.cadete for a in por_nome["CFO 1"]["ausentes"]} == {turma1[0], turma1[1]}
     assert (por_nome["CFO 2"]["efetivo"], por_nome["CFO 2"]["presentes"]) == (1, 1)
     assert resumo["total"] == {"efetivo": 4, "presentes": 2, "ausentes": 2}
+
+
+def test_turmas_em_ordem_de_nome():
+    for nome in ["CFO 3", "CFO 1", "CFO 2"]:
+        UsuarioFactory(cadete=True, turma=TurmaFactory(nome=nome))
+    nomes = [t["nome"] for t in services.resumo()["turmas"]]
+    assert [n for n in nomes if n.startswith("CFO ") and len(n) == 5] == ["CFO 1", "CFO 2", "CFO 3"]

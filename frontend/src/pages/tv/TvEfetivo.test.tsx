@@ -35,7 +35,7 @@ test("mostra a turma, os ausentes com motivo e o total, sem login", async () => 
   abrir();
   expect(await screen.findByRole("heading", { name: "CFO 1" })).toBeInTheDocument();
   expect(screen.getByText("Eduardo Reis")).toBeInTheDocument();
-  expect(screen.getByText("— Atestado médico")).toBeInTheDocument();
+  expect(screen.getByText("Atestado médico")).toBeInTheDocument();
   expect(screen.getByText("TOTAL GERAL")).toBeInTheDocument();
 });
 
