@@ -190,7 +190,7 @@ export function AbasDosDias({
   return (
     <Tabs value={valor} onValueChange={onChange}>
       {/* No celular as abas rolam na horizontal em vez de quebrar a linha. */}
-      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+      <div className="-mx-1 overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <TabsList className="h-auto w-full min-w-max justify-start gap-1 bg-muted/70 p-1">
           {dias.map((d) => (
             <TabsTrigger

@@ -8,7 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 
 import { useEditarEscala, useEscalar, useGestaoEscala, useTirarDaEscala } from "@/api/efetivo";
@@ -25,22 +25,49 @@ import { AbasDosDias, FormularioLinha } from "@/pages/admin/escalaComum";
 
 type Editando = { tipo: "novo"; data: string } | { tipo: "trocar"; item: EscalaItem };
 
+const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+
 export function Escala() {
   const hoje = diaDeServicoHoje();
   // A semana da escala vai de terça a segunda; o seletor deixa ver a partir de qualquer dia.
-  const [inicio, setInicio] = useState(() => tercaDaSemana(hoje));
+  // O início e o dia aberto ficam na URL: recarregar a página mantém o que foi escolhido.
+  const [parametros, setParametros] = useSearchParams();
+  const pedido = parametros.get("inicio") ?? "";
+  const inicio = DATA_ISO.test(pedido) ? pedido : tercaDaSemana(hoje);
   const dias = diasDoPeriodo(inicio, 7);
-  const [diaAberto, setDiaAberto] = useState(() => (dias.includes(hoje) ? hoje : dias[0]));
+  const diaPedido = parametros.get("dia") ?? "";
+  const diaAberto = dias.includes(diaPedido) ? diaPedido : dias.includes(hoje) ? hoje : dias[0];
   const consulta = useGestaoEscala(inicio);
   const [editando, setEditando] = useState<Editando | null>(null);
   const [tirando, setTirando] = useState<EscalaItem | null>(null);
   const tirar = useTirarDaEscala();
 
   function irPara(novoInicio: string) {
-    setInicio(novoInicio);
-    const novosDias = diasDoPeriodo(novoInicio, 7);
-    setDiaAberto(novosDias.includes(hoje) ? hoje : novosDias[0]);
+    setParametros({ inicio: novoInicio }, { replace: true });
   }
+
+  function abrirDia(dia: string) {
+    setParametros({ inicio, dia }, { replace: true });
+  }
+
+  const navegacao = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button size="sm" variant="outline" onClick={() => irPara(somarDias(inicio, -7))}>
+        <ChevronLeft aria-hidden /> Anterior
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        // Sem parâmetros: a página volta a calcular a semana do dia de serviço.
+        onClick={() => setParametros({}, { replace: true })}
+      >
+        Semana atual
+      </Button>
+      <Button size="sm" variant="outline" onClick={() => irPara(somarDias(inicio, 7))}>
+        Próxima <ChevronRight aria-hidden />
+      </Button>
+    </div>
+  );
 
   const colunas: Coluna<EscalaItem>[] = [
     { titulo: "Função", className: "md:w-48", celula: (e) => <strong>{e.funcao}</strong> },
@@ -109,26 +136,15 @@ export function Escala() {
             <span className="ml-2 text-sm font-normal text-muted-foreground">terça a segunda</span>
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => irPara(somarDias(inicio, -7))}>
-            <ChevronLeft aria-hidden /> Anterior
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => irPara(tercaDaSemana(hoje))}>
-            Semana atual
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => irPara(somarDias(inicio, 7))}>
-            Próxima <ChevronRight aria-hidden />
-          </Button>
-          <label className="flex items-center gap-2 text-sm">
-            Ver a partir de
-            <Input
-              type="date"
-              className="w-40"
-              value={inicio}
-              onChange={(e) => e.target.value && irPara(e.target.value)}
-            />
-          </label>
-        </div>
+        <label className="flex items-center gap-2 text-sm">
+          Ver a partir de
+          <Input
+            type="date"
+            className="w-40"
+            value={inicio}
+            onChange={(e) => e.target.value && irPara(e.target.value)}
+          />
+        </label>
       </section>
 
       {consulta.isPending ? (
@@ -138,7 +154,7 @@ export function Escala() {
       ) : (
         <AbasDosDias
           valor={diaAberto}
-          onChange={setDiaAberto}
+          onChange={abrirDia}
           hoje={hoje}
           dias={dias.map((dia) => {
             const quantidade = consulta.data.filter((e) => e.data === dia).length;
@@ -148,10 +164,11 @@ export function Escala() {
             const itens = consulta.data.filter((e) => e.data === dia);
             return (
               <>
-                <div className="mb-2 flex items-center gap-2">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
                   <h2 className="mr-auto font-bold first-letter:uppercase">
                     {formatarDiaDaSemana(dia)}
                   </h2>
+                  {navegacao}
                   <Button
                     size="sm"
                     variant="sucesso"
