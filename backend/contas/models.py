@@ -4,6 +4,8 @@ from simple_history.models import HistoricalRecords
 
 from contas import nome_guerra as ng
 from contas import numerica as num
+from contas.foto import caminho_foto
+from mappas.storage import storage_privado
 
 
 class Turma(models.Model):
@@ -86,6 +88,8 @@ class Usuario(AbstractUser):
         Turma, null=True, blank=True, on_delete=models.PROTECT, related_name="usuarios"
     )
     deve_trocar_senha = models.BooleanField(default=True)
+    # Foto de perfil (WebP quadrado, ver contas/foto.py): privada, só sai pela API.
+    foto = models.FileField(storage=storage_privado, upload_to=caminho_foto, blank=True)
     # Auditoria (fase 6): grupos entram como m2m; hash de senha e último login ficam fora.
     history = HistoricoDeUsuario(
         excluded_fields=["password", "last_login", "chave_login"], m2m_fields=["groups"]

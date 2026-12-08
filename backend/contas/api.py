@@ -1,11 +1,14 @@
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.http import FileResponse
 from django.middleware.csrf import get_token
-from ninja import Field, Router, Schema, Status
+from ninja import Field, File, Router, Schema, Status
 from ninja.errors import HttpError
+from ninja.files import UploadedFile
 from ninja.utils import check_csrf
 
+from contas import foto
 from core.auth import sessao_troca_pendente
 from core.schemas import ErroOut
 
@@ -34,6 +37,7 @@ class MeOut(Schema):
     permissoes: list[str]
     deve_trocar_senha: bool
     ve_efetivo: bool  # cadete do 3º ano em diante com a permissão, ou administrador do efetivo
+    foto_url: str | None  # com ?v= do arquivo: foto nova muda o link e fura o cache
 
 
 class CsrfOut(Schema):
@@ -51,6 +55,13 @@ class TrocaSenhaIn(Schema):
     confirmacao: str
 
 
+def url_da_foto(usuario) -> str | None:
+    if not usuario.foto:
+        return None
+    versao = usuario.foto.name.rsplit("/", 1)[-1].removesuffix(".webp")
+    return f"/api/auth/me/foto?v={versao}"
+
+
 def dados_me(usuario):
     return {
         "numerica": usuario.numerica,
@@ -63,6 +74,7 @@ def dados_me(usuario):
         "permissoes": sorted(usuario.get_all_permissions()),
         "deve_trocar_senha": usuario.deve_trocar_senha,
         "ve_efetivo": pode_ver_efetivo(usuario),
+        "foto_url": url_da_foto(usuario),
     }
 
 
@@ -119,3 +131,29 @@ def trocar_senha(request, dados: TrocaSenhaIn):
     usuario.save(update_fields=["password", "deve_trocar_senha"])
     update_session_auth_hash(request, usuario)  # sem isto, a troca desloga o usuário
     return Status(200, dados_me(usuario))
+
+
+@router.get("/me/foto", auth=sessao_troca_pendente, response={200: None, 404: ErroOut})
+def ver_foto(request):
+    if not request.user.foto:
+        return Status(404, {"detail": "Sem foto de perfil."})
+    try:
+        arquivo = request.user.foto.open("rb")
+    except FileNotFoundError:
+        return Status(404, {"detail": "Sem foto de perfil."})
+    resposta = FileResponse(arquivo, content_type="image/webp")
+    # O link muda a cada foto nova (?v=), então o navegador pode guardar; proxy não.
+    resposta["Cache-Control"] = "private, max-age=31536000, immutable"
+    return resposta
+
+
+@router.post("/me/foto", response={200: MeOut, 400: ErroOut})
+def enviar_foto(request, arquivo: File[UploadedFile]):
+    foto.salvar_foto(request.user, arquivo)
+    return dados_me(request.user)
+
+
+@router.delete("/me/foto", response={200: MeOut})
+def remover_foto(request):
+    foto.remover_foto(request.user)
+    return dados_me(request.user)
