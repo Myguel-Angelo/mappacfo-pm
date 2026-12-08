@@ -110,8 +110,12 @@ class EscalaFactory(DjangoModelFactory):
 
 
 def turma_antiga(nome="CFO 3"):
-    """Turma do 3º ano (só cadetes a partir dele veem e fazem o controle do efetivo)."""
-    return TurmaFactory(nome=nome, ano_ingresso=timezone.localdate().year - 2)
+    """Turma do 3º ano: a mais antiga de três turmas ativas (só cadetes a partir do 3º ano veem
+    e fazem o controle do efetivo)."""
+    ano = timezone.localdate().year
+    TurmaFactory(nome="CFO 1", ano_ingresso=ano)
+    TurmaFactory(nome="CFO 2", ano_ingresso=ano - 1)
+    return TurmaFactory(nome=nome, ano_ingresso=ano - 2)
 
 
 def cadete_antigo(**kwargs):

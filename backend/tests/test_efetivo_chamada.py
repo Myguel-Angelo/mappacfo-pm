@@ -414,3 +414,15 @@ def test_painel_nao_da_permissao_a_calouro_pelo_painel_de_usuarios(api, admin):
     resp = api.patch(f"admin/usuarios/{calouro.pk}", {"controlar_efetivo": True})
     assert resp.status_code == 400
     assert "3º ano" in resp.json()["detail"]
+
+
+def test_ano_do_curso_vem_das_turmas_e_nao_do_calendario():
+    terceiro = turma_antiga()
+    segundo = TurmaFactory(nome="CFO 2")
+    assert (services.ano_do_curso(terceiro), services.ano_do_curso(segundo)) == (3, 2)
+    # Turma nova entra: todas sobem um ano. Turma formada sai: as demais descem.
+    TurmaFactory(nome="CFO 0", ano_ingresso=timezone.localdate().year + 1)
+    assert services.ano_do_curso(segundo) == 3
+    terceiro.ativa = False
+    terceiro.save()
+    assert services.ano_do_curso(segundo) == 3

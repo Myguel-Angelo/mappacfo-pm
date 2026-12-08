@@ -150,8 +150,8 @@ EFETIVO_HORA_PASSAGEM = env.int("EFETIVO_HORA_PASSAGEM", default=7)
 EFETIVO_FUNCOES_CONTROLE_DIRETO = env.list(
     "EFETIVO_FUNCOES_CONTROLE_DIRETO", default=["CAD de Dia", "AUX de Oficial"]
 )
-# Só cadetes a partir deste ano do curso (ano atual - ano de ingresso da turma + 1) veem e fazem
-# o controle do efetivo.
+# Só cadetes a partir deste ano do curso veem e fazem o controle do efetivo. O ano é a posição
+# da turma entre as ativas, da mais nova (1º) para a mais antiga.
 EFETIVO_ANO_MINIMO = env.int("EFETIVO_ANO_MINIMO", default=3)
 # Quantos dias de cada cadete a TV e a página do efetivo mostram.
 EFETIVO_DIAS_HISTORICO = env.int("EFETIVO_DIAS_HISTORICO", default=5)

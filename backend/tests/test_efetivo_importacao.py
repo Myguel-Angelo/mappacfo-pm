@@ -50,7 +50,8 @@ ESCALA = [
 
 @pytest.fixture
 def cadetes():
-    cfo2, cfo3 = TurmaFactory(nome="CFO 2"), turma_antiga("CFO 3")
+    cfo3 = turma_antiga("CFO 3")  # cria também CFO 1 e CFO 2
+    cfo2 = TurmaFactory(nome="CFO 2")
     return {
         "wenderson": UsuarioFactory(
             cadete=True, turma=cfo3, numerica="´10/24´", nome_guerra="Wenderson"

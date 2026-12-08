@@ -26,7 +26,7 @@ from django.utils import timezone
 from simple_history.utils import bulk_create_with_history
 
 from contas import nome_guerra as ng
-from contas.models import GRUPO_CADETE
+from contas.models import GRUPO_CADETE, Turma
 from core.erros import RegraViolada, SemPermissao
 from efetivo.models import ControleEfetivo, Escala, MotivoAusencia, Presenca
 
@@ -87,9 +87,12 @@ def esta_escalado(usuario, dia: date | None = None) -> bool:
     return Escala.objects.filter(data=dia or dia_de_servico(), cadete=usuario).exists()
 
 
-def ano_do_curso(turma, hoje: date | None = None) -> int:
-    """CFO que entrou em 2024 está no 3º ano em 2026."""
-    return (hoje or timezone.localdate()).year - turma.ano_ingresso + 1
+def ano_do_curso(turma) -> int:
+    """Posição da turma entre as turmas ativas, da mais nova para a mais antiga: a mais nova é
+    o 1º ano. Não depende do calendário: só muda quando o cadastro de turmas muda (turma nova,
+    turma formada)."""
+    anos = set(Turma.objects.filter(ativa=True).values_list("ano_ingresso", flat=True))
+    return sum(1 for ano in anos if ano >= turma.ano_ingresso)
 
 
 def cadete_antigo(usuario) -> bool:
