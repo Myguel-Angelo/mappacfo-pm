@@ -166,7 +166,7 @@ Configuração por variável de ambiente (opcional; os padrões valem para a esc
 | --- | --- | --- |
 | `EFETIVO_HORA_PASSAGEM` | `7` | Hora em que o serviço passa para o dia seguinte |
 | `EFETIVO_FUNCOES_CONTROLE_DIRETO` | `CAD de Dia,AUX de Oficial` | Funções da escala que fazem o controle direto |
-| `EFETIVO_ANO_MINIMO` | `3` | Ano do curso a partir do qual o cadete vê e faz o controle (ano atual − ano de ingresso da turma + 1) |
+| `EFETIVO_ANO_MINIMO` | `3` | Ano do curso a partir do qual o cadete vê e faz o controle (posição da turma entre as ativas, da mais nova = 1º) |
 | `EFETIVO_DIAS_HISTORICO` | `5` | Quantos dias de cada cadete a TV e a página do efetivo mostram |
 
 Ver os ADRs [0004](adr/0004-tv-por-polling.md) e [0005](adr/0005-tv-por-chave.md).
