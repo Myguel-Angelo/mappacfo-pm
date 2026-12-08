@@ -13,6 +13,7 @@ class RegraViolada(Exception):
     def __init__(self, mensagem: str):
         super().__init__(mensagem)
         self.mensagem = mensagem
+        self.erros: list[str] | None = None  # detalhes opcionais (ex.: regras da senha)
 
 
 class SemPermissao(Exception):
@@ -24,7 +25,16 @@ def instalar_handlers(api):
         return api.create_response(request, {"detail": detail, "codigo": codigo}, status=status)
 
     api.add_exception_handler(
-        RegraViolada, lambda request, exc: resposta(request, 400, exc.mensagem, "regra_violada")
+        RegraViolada,
+        lambda request, exc: api.create_response(
+            request,
+            {
+                "detail": exc.mensagem,
+                "codigo": "regra_violada",
+                **({"erros": exc.erros} if exc.erros else {}),
+            },
+            status=400,
+        ),
     )
     api.add_exception_handler(
         SemPermissao,

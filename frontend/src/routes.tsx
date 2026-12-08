@@ -25,6 +25,8 @@ import { Mappas } from "@/pages/mappas/Mappas";
 import { MinhasAnotacoes } from "@/pages/minhas-anotacoes/MinhasAnotacoes";
 import { NaoEncontrada } from "@/pages/NaoEncontrada";
 import { Perfil } from "@/pages/perfil/Perfil";
+import { EsqueciSenha } from "@/pages/recuperar-senha/EsqueciSenha";
+import { RedefinirSenha } from "@/pages/recuperar-senha/RedefinirSenha";
 import { TrocarSenha } from "@/pages/trocar-senha/TrocarSenha";
 import { TvEfetivo } from "@/pages/tv/TvEfetivo";
 
@@ -32,6 +34,8 @@ export function Rotas() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/esqueci-senha" element={<EsqueciSenha />} />
+      <Route path="/redefinir-senha" element={<RedefinirSenha />} />
       {/* A TV fica fora do layout e sem login: a chave no link é o acesso. */}
       <Route path="/tv/:chave" element={<TvEfetivo />} />
       <Route

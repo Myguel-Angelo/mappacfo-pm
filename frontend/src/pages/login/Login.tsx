@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LogIn } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { z } from "zod";
 
 import { useLogin, useSessao } from "@/auth/sessao";
@@ -83,7 +83,12 @@ export function Login() {
         </form>
 
         <p className="mt-6 text-center text-sm text-muted-foreground">
-          Esqueceu a senha? Procure a administração do curso para redefini-la.
+          <Link
+            to="/esqueci-senha"
+            className="font-bold text-primary underline-offset-4 hover:underline"
+          >
+            Esqueci minha senha
+          </Link>
         </p>
       </div>
     </main>

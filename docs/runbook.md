@@ -199,3 +199,23 @@ Para ver o banco do seu PC, use túnel SSH, nunca porta aberta: `docker compose 
 | Job `deploy` falha com "Deploy falhou" | Erro no `deploy.sh` | Log completo em `~/deploys/` na VPS |
 | Deploy para em "Backup pre-deploy" | Backup falhou (disco cheio, api fora do ar) | `df -h ~`, `docker compose ps`; o deploy não segue sem backup, de propósito |
 | `Checksum não confere` no restore | Arquivo do backup alterado ou corrompido | Usar outro backup; nunca editar o `SHA256SUMS` para passar |
+
+## Esqueci minha senha e foto de perfil
+
+- **E-mail:** a recuperação de senha manda um link de uso único (1 hora) para o e-mail do
+  cadastro. Em produção, defina no `.env` da VPS `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`,
+  `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` e `DEFAULT_FROM_EMAIL` (e `SITE_URL`, se o endereço
+  público não for a primeira origem de `DJANGO_CSRF_TRUSTED_ORIGINS`), e reinicie a `api`. Sem
+  `EMAIL_HOST` o envio falha (só o log da `api` mostra) e o administrador continua redefinindo pelo painel.
+- **A resposta não revela se o cadastro existe** (mesmo texto e tempo; o e-mail sai em segundo plano).
+- **Quem não tem e-mail no cadastro** não consegue usar a recuperação: o administrador cadastra o
+  e-mail no painel de usuários ou redefine a senha.
+- **Limites:** 30 pedidos por hora por IP (a academia inteira pode sair por um IP só), 3 e-mails de
+  link por hora para a mesma conta e 20 links inválidos por hora por IP (tabela
+  `contas_tentativarecuperacao`, limpa a cada pedido). Quem digita o nome de outra pessoa não
+  tranca a recuperação dela: só conta quem acerta nome e e-mail. Para liberar uma conta:
+  `DELETE FROM contas_tentativarecuperacao WHERE chave = 'NOME';`.
+- **Conferir o e-mail:** se ninguém recebe o link, veja `docker compose logs api` (a resposta da
+  tela é sempre igual, haja ou não cadastro ou SMTP funcionando).
+- **Fotos de perfil** ficam em `/data/privado/fotos` (volume `privado`, já no backup) e só saem
+  pela API autenticada.

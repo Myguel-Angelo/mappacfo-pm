@@ -162,6 +162,24 @@ EFETIVO_DIAS_HISTORICO = env.int("EFETIVO_DIAS_HISTORICO", default=5)
 # Só saem por view autenticada. O volume precisa entrar no backup junto com o banco (fase 8).
 PRIVATE_STORAGE_ROOT = env("PRIVATE_STORAGE_ROOT", default="/data/privado")
 
+# Recuperação de senha por e-mail. Sem EMAIL_HOST o envio falha e só o log da api mostra
+# (a resposta é sempre a mesma, para não revelar se há cadastro); o administrador continua
+# podendo redefinir a senha pelo painel.
+EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.smtp.EmailBackend")
+EMAIL_HOST = env("EMAIL_HOST", default="")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+# Envia fora da requisição (ver contas/recuperacao.py); os testes desligam.
+EMAIL_EM_SEGUNDO_PLANO = env.bool("EMAIL_EM_SEGUNDO_PLANO", default=True)
+EMAIL_TIMEOUT = 10  # segundos: um SMTP fora do ar não pode travar um worker
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="MAPPA CFO <nao-responda@localhost>")
+# O link do e-mail usa isto, nunca o Host da requisição (que o cliente controla).
+SITE_URL = env("SITE_URL", default="http://localhost:5173")
+# O link de redefinição vale por 1 hora (e só uma vez: a troca da senha o invalida).
+PASSWORD_RESET_TIMEOUT = 60 * 60
+
 
 # Static files
 

@@ -55,10 +55,20 @@ def processar(arquivo) -> bytes:
 
 def salvar_foto(usuario, arquivo) -> None:
     conteudo = processar(arquivo)
-    antiga = usuario.foto.name
-    usuario.foto.save("foto.webp", ContentFile(conteudo), save=False)
-    usuario.save(update_fields=["foto"])
-    _apagar_depois(usuario.foto.storage, antiga)
+    with transaction.atomic():
+        # Trava a linha: dois envios simultâneos não leem a mesma foto "antiga" (e um deles
+        # deixaria seu arquivo órfão no disco).
+        atual = usuario._meta.model.objects.select_for_update().get(pk=usuario.pk)
+        antiga = atual.foto.name
+        atual.foto.save("foto.webp", ContentFile(conteudo), save=False)
+        novo = atual.foto.name
+        try:
+            atual.save(update_fields=["foto"])
+        except Exception:
+            atual.foto.storage.delete(novo)  # nada aponta para o arquivo novo
+            raise
+        usuario.foto = novo
+        _apagar_depois(atual.foto.storage, antiga)
 
 
 def remover_foto(usuario) -> None:
