@@ -35,6 +35,9 @@ class ClienteApi:
     def patch(self, caminho, dados=None, *, com_csrf=True):
         return self._enviar("patch", caminho, dados, com_csrf)
 
+    def delete(self, caminho, *, com_csrf=True):
+        return self._enviar("delete", caminho, None, com_csrf)
+
     def _enviar(self, metodo, caminho, dados, com_csrf):
         headers = {}
         if com_csrf and "csrftoken" in self.client.cookies:

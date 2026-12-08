@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "anotacoes",
     "mappas",
     "administracao",
+    "efetivo",
 ]
 
 AUTH_USER_MODEL = "contas.Usuario"
@@ -139,6 +140,21 @@ LANGUAGE_CODE = "pt-br"
 TIME_ZONE = "America/Sao_Paulo"
 USE_I18N = True
 USE_TZ = True
+
+
+# Controle do efetivo
+# O serviço vai de uma passagem à seguinte: antes desta hora ainda é o serviço do dia anterior.
+# A escala diz 1º QTU das 07h às 19h e 2º QTU das 19h às 07h.
+EFETIVO_HORA_PASSAGEM = env.int("EFETIVO_HORA_PASSAGEM", default=7)
+# Funções da escala que fazem o controle direto (comparadas sem acento, caixa e espaço).
+EFETIVO_FUNCOES_CONTROLE_DIRETO = env.list(
+    "EFETIVO_FUNCOES_CONTROLE_DIRETO", default=["CAD de Dia", "AUX de Oficial"]
+)
+# Só cadetes a partir deste ano do curso veem e fazem o controle do efetivo. O ano é a posição
+# da turma entre as ativas, da mais nova (1º) para a mais antiga.
+EFETIVO_ANO_MINIMO = env.int("EFETIVO_ANO_MINIMO", default=3)
+# Quantos dias de cada cadete a TV e a página do efetivo mostram.
+EFETIVO_DIAS_HISTORICO = env.int("EFETIVO_DIAS_HISTORICO", default=5)
 
 
 # Arquivos privados (o mappa): volume próprio, fora do MEDIA_ROOT, nunca servido pelo proxy.

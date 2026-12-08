@@ -15,6 +15,7 @@ from django.db import connection, transaction
 from django.db.models import Q
 
 from contas import nome_guerra as ng
+from contas import numerica as num
 from contas.models import GRUPO_CADETE, Turma
 from core.erros import RegraViolada
 from core.permissoes import exigir
@@ -108,9 +109,30 @@ def _turma(turma_id):
     return turma
 
 
-def _aplicar_anotar(usuario, anotar: bool):
-    perm = _permissao("anotacoes.anotar")
-    if anotar:
+# Permissões individuais que o painel dá e tira, uma a uma ou em lote.
+PERM_ANOTAR = "anotacoes.anotar"
+PERM_CONTROLAR_EFETIVO = "efetivo.controlar_efetivo"
+
+
+def _aplicar_permissao(usuario, codigo: str, valor: bool):
+    # A regra do 3º ano vale ao dar a permissão. Quem já a tem continua editável (nome,
+    # e-mail...) mesmo se deixou de ser cadete antigo; tirar a permissão é escolha do painel.
+    if (
+        codigo == PERM_CONTROLAR_EFETIVO
+        and valor
+        and not usuario.user_permissions.filter(
+            content_type__app_label="efetivo", codename="controlar_efetivo"
+        ).exists()
+    ):
+        from efetivo.services import cadete_antigo  # o app efetivo depende deste, não o contrário
+
+        if not cadete_antigo(usuario):
+            raise RegraViolada(
+                f"{usuario.nome_guerra}: o controle do efetivo é só para cadetes do 3º ano "
+                "em diante."
+            )
+    perm = _permissao(codigo)
+    if valor:
         usuario.user_permissions.add(perm)
     else:
         usuario.user_permissions.remove(perm)
@@ -123,11 +145,20 @@ def _conferir_cadete_tem_turma(usuario):
 
 @transaction.atomic
 def criar_usuario(
-    admin, *, numerica, nome, nome_guerra, email="", turma_id=None, grupos=(), anotar=False
+    admin,
+    *,
+    numerica,
+    nome,
+    nome_guerra,
+    email="",
+    turma_id=None,
+    grupos=(),
+    anotar=False,
+    controlar_efetivo=False,
 ) -> tuple:
     """Devolve (usuario, senha_temporaria)."""
     exigir(admin, PERMISSAO)
-    numerica, nome, email = numerica.strip(), nome.strip(), email.strip()
+    numerica, nome, email = num.limpar(numerica), nome.strip(), email.strip()
     _validar(numerica, nome, email, grupos)
     nome_guerra = validar_nome_guerra(nome_guerra)
     if Usuario.objects.filter(numerica__iexact=numerica).exists():
@@ -144,7 +175,8 @@ def criar_usuario(
         deve_trocar_senha=True,
     )
     usuario.groups.set(Group.objects.filter(name__in=grupos))
-    _aplicar_anotar(usuario, anotar)
+    _aplicar_permissao(usuario, PERM_ANOTAR, anotar)
+    _aplicar_permissao(usuario, PERM_CONTROLAR_EFETIVO, controlar_efetivo)
     _conferir_cadete_tem_turma(usuario)
     return usuario, senha
 
@@ -163,6 +195,7 @@ def editar_usuario(
     turma_id=_NAO_INFORMADO,
     grupos=None,
     anotar=None,
+    controlar_efetivo=None,
 ):
     """Muda só o que foi informado (PATCH)."""
     exigir(admin, PERMISSAO)
@@ -185,7 +218,9 @@ def editar_usuario(
     if grupos is not None:
         usuario.groups.set(Group.objects.filter(name__in=grupos))
     if anotar is not None:
-        _aplicar_anotar(usuario, anotar)
+        _aplicar_permissao(usuario, PERM_ANOTAR, anotar)
+    if controlar_efetivo is not None:
+        _aplicar_permissao(usuario, PERM_CONTROLAR_EFETIVO, controlar_efetivo)
 
     _conferir_cadete_tem_turma(usuario)
     _conferir_administradores(admin)
@@ -226,18 +261,25 @@ def definir_ativo(admin, usuario, ativo: bool):
 
 
 @transaction.atomic
-def definir_anotar_em_lote(admin, ids, anotar: bool) -> int:
-    """Dá ou tira a permissão individual de anotar. Devolve quantos mudaram."""
+def definir_permissao_em_lote(admin, ids, codigo: str, valor: bool) -> int:
+    """Dá ou tira uma permissão individual (anotar, controlar o efetivo). Devolve quantos
+    mudaram."""
     exigir(admin, PERMISSAO)
+    if codigo not in (PERM_ANOTAR, PERM_CONTROLAR_EFETIVO):
+        raise RegraViolada("Permissão inválida.")
     usuarios = _em_lote(ids)
-    perm = _permissao("anotacoes.anotar")
+    perm = _permissao(codigo)
     com_permissao = set(
         perm.user_set.filter(pk__in=[u.pk for u in usuarios]).values_list("pk", flat=True)
     )
-    mudam = [u for u in usuarios if (u.pk in com_permissao) != anotar]
+    mudam = [u for u in usuarios if (u.pk in com_permissao) != valor]
     for usuario in mudam:
-        _aplicar_anotar(usuario, anotar)
+        _aplicar_permissao(usuario, codigo, valor)
     return len(mudam)
+
+
+def definir_anotar_em_lote(admin, ids, anotar: bool) -> int:
+    return definir_permissao_em_lote(admin, ids, PERM_ANOTAR, anotar)
 
 
 @transaction.atomic

@@ -1,4 +1,13 @@
-import { ArrowRightLeft, PencilLine, PencilOff, UserCheck, UserX, X } from "lucide-react";
+import {
+  ArrowRightLeft,
+  ClipboardCheck,
+  ClipboardX,
+  PencilLine,
+  PencilOff,
+  UserCheck,
+  UserX,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -52,6 +61,19 @@ const TEXTOS: Record<
       "A permissão individual de anotar é retirada. Quem anota pelo perfil (oficial, comandante) continua anotando.",
     feito: "sem a permissão individual de anotar",
   },
+  permitir_controlar_efetivo: {
+    titulo: "Permitir o controle do efetivo",
+    rotulo: "Permitir",
+    corpo:
+      "Eles passam a poder registrar quem está fora da unidade. O controle direto só aparece no dia em que estiverem escalados.",
+    feito: "com permissão de controlar o efetivo",
+  },
+  retirar_controlar_efetivo: {
+    titulo: "Retirar o controle do efetivo",
+    rotulo: "Retirar",
+    corpo: "Eles deixam de ver e de registrar o controle do efetivo.",
+    feito: "sem permissão de controlar o efetivo",
+  },
 };
 
 /** Até 8 nomes; o resto vira "e mais N". */
@@ -91,6 +113,8 @@ export function AcoesEmLote({
   const algumInativo = usuarios.some((u) => !u.ativo);
   const algumAnota = usuarios.some((u) => u.anotar);
   const algumSemAnotar = usuarios.some((u) => !u.anotar);
+  const algumControla = usuarios.some((u) => u.controlar_efetivo);
+  const algumSemControlar = usuarios.some((u) => !u.controlar_efetivo);
 
   function fechar() {
     setAcao(null);
@@ -139,6 +163,16 @@ export function AcoesEmLote({
         {algumAnota && (
           <Button size="sm" variant="outline" onClick={() => setAcao("retirar_anotar")}>
             <PencilOff aria-hidden /> Retirar anotar
+          </Button>
+        )}
+        {soCadetes && algumSemControlar && (
+          <Button size="sm" variant="outline" onClick={() => setAcao("permitir_controlar_efetivo")}>
+            <ClipboardCheck aria-hidden /> Permitir efetivo
+          </Button>
+        )}
+        {algumControla && (
+          <Button size="sm" variant="outline" onClick={() => setAcao("retirar_controlar_efetivo")}>
+            <ClipboardX aria-hidden /> Retirar efetivo
           </Button>
         )}
         {algumInativo && (

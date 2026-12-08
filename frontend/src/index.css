@@ -104,3 +104,13 @@
     cursor: pointer;
   }
 }
+
+/* Barra de progresso da TV do efetivo: a página da turma troca quando ela chega ao fim. */
+@keyframes tv-progresso {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}

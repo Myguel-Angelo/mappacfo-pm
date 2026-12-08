@@ -16,6 +16,7 @@ export function usuario(dados: Partial<Me> = {}): Me {
     grupos: ["Cadete"],
     permissoes: [],
     deve_trocar_senha: false,
+    ve_efetivo: false,
     ...dados,
   };
 }

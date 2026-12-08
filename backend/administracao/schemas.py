@@ -20,6 +20,7 @@ class AdminUsuarioOut(Schema):
     turma: TurmaResumoOut | None
     grupos: list[str]
     anotar: bool  # permissão individual (cadete anotador)
+    controlar_efetivo: bool  # permissão individual (cadete antigo que tira o efetivo)
     ativo: bool
     deve_trocar_senha: bool
     ultimo_acesso: datetime | None
@@ -35,6 +36,10 @@ class AdminUsuarioOut(Schema):
     @staticmethod
     def resolve_anotar(obj):
         return bool(obj.perm_anotar)
+
+    @staticmethod
+    def resolve_controlar_efetivo(obj):
+        return bool(obj.perm_controlar_efetivo)
 
     @staticmethod
     def resolve_ativo(obj):
@@ -60,6 +65,7 @@ class AdminUsuarioCriarIn(Schema):
     turma_id: int | None = None
     grupos: list[str] = []
     anotar: bool = False
+    controlar_efetivo: bool = False
 
 
 class AdminUsuarioEditarIn(Schema):
@@ -69,11 +75,19 @@ class AdminUsuarioEditarIn(Schema):
     turma_id: int | None = None
     grupos: list[str] | None = None
     anotar: bool | None = None
+    controlar_efetivo: bool | None = None
 
 
 class AdminLoteIn(Schema):
     usuario_ids: list[int] = Field(min_length=1, max_length=500)
-    acao: Literal["desativar", "reativar", "permitir_anotar", "retirar_anotar"]
+    acao: Literal[
+        "desativar",
+        "reativar",
+        "permitir_anotar",
+        "retirar_anotar",
+        "permitir_controlar_efetivo",
+        "retirar_controlar_efetivo",
+    ]
 
 
 class AdminUsuarioCriadoOut(Schema):
@@ -231,7 +245,19 @@ class AdminAuditoriaFiltros(Schema):
     fim: date | None = None
     usuario_id: int | None = None
     tipo: (
-        Literal["anotacao", "despacho", "compensacao", "mappa", "usuario", "turma", "punicao"]
+        Literal[
+            "anotacao",
+            "despacho",
+            "compensacao",
+            "mappa",
+            "usuario",
+            "turma",
+            "punicao",
+            "controle",
+            "escala",
+            "motivo",
+            "tv",
+        ]
         | None
     ) = None
     page: int = Field(default=1, ge=1)

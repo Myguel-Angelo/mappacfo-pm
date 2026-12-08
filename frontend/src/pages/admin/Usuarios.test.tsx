@@ -21,6 +21,7 @@ const novo: AdminUsuario = {
   turma: { id: 1, nome: "CFO I" },
   grupos: ["Cadete"],
   anotar: false,
+  controlar_efetivo: false,
   ativo: true,
   deve_trocar_senha: true,
   ultimo_acesso: null,
@@ -108,6 +109,7 @@ test("cria e mostra a senha temporaria uma unica vez", async () => {
       turma_id: 1,
       grupos: ["Cadete"],
       anotar: false,
+      controlar_efetivo: false,
     },
   ]);
   await userEvent.click(screen.getByRole("button", { name: "Já anotei" }));

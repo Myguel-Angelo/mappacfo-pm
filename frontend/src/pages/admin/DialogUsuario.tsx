@@ -31,6 +31,7 @@ const schema = z
     turma_id: z.string(),
     grupos: z.array(z.string()),
     anotar: z.boolean(),
+    controlar_efetivo: z.boolean(),
   })
   .refine((d) => !d.grupos.includes("Cadete") || d.turma_id !== "", {
     path: ["turma_id"],
@@ -89,6 +90,7 @@ function Formulario({
       turma_id: usuario?.turma ? String(usuario.turma.id) : "",
       grupos: usuario?.grupos ?? ["Cadete"],
       anotar: usuario?.anotar ?? false,
+      controlar_efetivo: usuario?.controlar_efetivo ?? false,
     },
   });
   const { errors } = form.formState;
@@ -103,6 +105,7 @@ function Formulario({
       turma_id: dados.turma_id ? Number(dados.turma_id) : null,
       grupos: dados.grupos,
       anotar: ehCadete && dados.anotar,
+      controlar_efetivo: ehCadete && dados.controlar_efetivo,
     };
     const aoErrar = (erro: unknown) =>
       aplicarErrosNosCampos(erro, form.setError, [
@@ -215,6 +218,21 @@ function Formulario({
             <Caixa
               rotulo="Pode anotar outros cadetes"
               descricao="O antigo “cadete com permissão de anotar”."
+              marcado={field.value}
+              onChange={field.onChange}
+            />
+          )}
+        />
+      )}
+
+      {ehCadete && (
+        <Controller
+          control={form.control}
+          name="controlar_efetivo"
+          render={({ field }) => (
+            <Caixa
+              rotulo="Pode fazer o controle do efetivo"
+              descricao="Cadete antigo: registra quem está fora da unidade. O controle direto só aparece no dia em que ele estiver escalado."
               marcado={field.value}
               onChange={field.onChange}
             />

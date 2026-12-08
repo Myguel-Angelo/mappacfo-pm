@@ -1,4 +1,5 @@
 import { useEstatisticas } from "@/api/anotacoes";
+import { useMeuServico } from "@/api/efetivo";
 import type { Estatisticas } from "@/api/tipos";
 import brasao from "@/assets/brasao-apmgd.webp";
 import { temPermissao, useUsuario } from "@/auth/sessao";
@@ -20,6 +21,7 @@ export function Inicio() {
           Este sistema foi desenvolvido para otimizar o controle e gestão das suas anotações e
           relatórios. Utilize o menu de navegação para acessar suas funções.
         </p>
+        <DeServicoHoje />
         {veEstatisticas && <BlocoEstatisticas />}
       </section>
       <img
@@ -89,5 +91,39 @@ function Ranking({ titulo, itens }: { titulo: string; itens: Estatisticas["mais_
         </ol>
       )}
     </div>
+  );
+}
+
+/** Só aparece para quem está escalado hoje: a sua função e quem está de serviço com ele. */
+function DeServicoHoje() {
+  const usuario = useUsuario();
+  const consulta = useMeuServico();
+  if (!consulta.data || consulta.data.minhas_funcoes.length === 0) return null;
+  const { minhas_funcoes, escalados, dia } = consulta.data;
+  return (
+    <section
+      aria-labelledby="titulo-servico"
+      className="rounded-lg border border-sky-200 bg-sky-50 p-4 shadow-sm"
+    >
+      <h2 id="titulo-servico" className="text-lg font-bold text-primary">
+        De serviço hoje
+      </h2>
+      <p className="text-sm">
+        Você está de serviço em {formatarData(dia)} como{" "}
+        <strong>{minhas_funcoes.join(" e ")}</strong>.
+      </p>
+      <ul className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
+        {escalados.map((e) => {
+          const eu = e.cadete.numerica === usuario.numerica;
+          return (
+            <li key={`${e.cadete.id}-${e.funcao}`} className={eu ? "font-bold" : undefined}>
+              <span className="text-muted-foreground">{e.funcao}:</span> {e.cadete.numerica} ·{" "}
+              {e.cadete.nome_guerra}
+              {eu && " (você)"}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

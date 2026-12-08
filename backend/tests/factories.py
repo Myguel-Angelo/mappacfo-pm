@@ -86,3 +86,40 @@ class DespachoFactory(DjangoModelFactory):
     punicao = factory.SubFactory(TipoPunicaoFactory)
     data_cumprimento = factory.LazyFunction(lambda: timezone.localdate() + timedelta(days=1))
     despachado_por = factory.SubFactory(UsuarioFactory, comandante=True)
+
+
+# Controle do efetivo
+
+
+class MotivoAusenciaFactory(DjangoModelFactory):
+    class Meta:
+        model = "efetivo.MotivoAusencia"
+        django_get_or_create = ["nome"]
+
+    nome = "Doença"
+
+
+class EscalaFactory(DjangoModelFactory):
+    class Meta:
+        model = "efetivo.Escala"
+
+    data = factory.LazyFunction(timezone.localdate)
+    cadete = factory.SubFactory(UsuarioFactory, cadete=True)
+    funcao = "CAD de Dia"
+    turno = "24h"
+
+
+def turma_antiga(nome="CFO 3"):
+    """Turma do 3º ano: a mais antiga de três turmas ativas (só cadetes a partir do 3º ano veem
+    e fazem o controle do efetivo)."""
+    ano = timezone.localdate().year
+    TurmaFactory(nome="CFO 1", ano_ingresso=ano)
+    TurmaFactory(nome="CFO 2", ano_ingresso=ano - 1)
+    return TurmaFactory(nome=nome, ano_ingresso=ano - 2)
+
+
+def cadete_antigo(**kwargs):
+    """Cadete do 3º ano com a permissão de controlar o efetivo."""
+    kwargs.setdefault("turma", turma_antiga())
+    kwargs.setdefault("perms", ["efetivo.controlar_efetivo"])
+    return UsuarioFactory(cadete=True, **kwargs)

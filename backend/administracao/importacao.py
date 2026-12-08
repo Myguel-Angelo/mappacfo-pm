@@ -26,6 +26,7 @@ from administracao.models import ImportacaoCadetes
 from administracao.planilhas import ABA_CADETES
 from administracao.usuarios import PERMISSAO, gerar_senha_temporaria
 from contas import nome_guerra as ng
+from contas import numerica as num
 from contas.models import GRUPO_CADETE, Turma
 from core.erros import RegraViolada
 from core.permissoes import exigir
@@ -118,6 +119,7 @@ def ler_arquivo(nome: str, conteudo: bytes) -> list[dict]:
             continue
         linha = {"linha": numero, "email": ""}  # e-mail é opcional
         linha.update({c: valores[i] if i < len(valores) else "" for c, i in indice.items()})
+        linha["numerica"] = num.limpar(linha["numerica"])  # "´01/24´" do Excel vira "01/24"
         linhas.append(linha)
     if not linhas:
         raise RegraViolada("A planilha não tem nenhum cadete.")
