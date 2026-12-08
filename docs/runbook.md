@@ -154,7 +154,7 @@ O `.env` não entra no backup: o `gerar-env.sh` cria outro. O único efeito de u
 
 | Tarefa | Onde |
 | --- | --- |
-| Dar a um cadete antigo o controle do efetivo | Administração → Usuários → editar → "Pode fazer o controle do efetivo" (ou em lote) |
+| Dar a um cadete do 3º ano em diante o controle do efetivo | Administração → Usuários → editar → "Pode fazer o controle do efetivo" (ou em lote) |
 | Importar a escala da semana | Administração → Importar escala: o PDF que a P/1 assina. Linhas com erro (cadete sem cadastro) ficam de fora sem travar as outras |
 | Trocar um cadete de serviço | Administração → Escala → Trocar |
 | Ligar uma TV | Administração → TVs → Nova TV. O link aparece uma vez; abrir no navegador da TV e tocar em "Tela cheia" |
@@ -166,6 +166,8 @@ Configuração por variável de ambiente (opcional; os padrões valem para a esc
 | --- | --- | --- |
 | `EFETIVO_HORA_PASSAGEM` | `7` | Hora em que o serviço passa para o dia seguinte |
 | `EFETIVO_FUNCOES_CONTROLE_DIRETO` | `CAD de Dia,AUX de Oficial` | Funções da escala que fazem o controle direto |
+| `EFETIVO_ANO_MINIMO` | `3` | Ano do curso a partir do qual o cadete vê e faz o controle (ano atual − ano de ingresso da turma + 1) |
+| `EFETIVO_DIAS_HISTORICO` | `5` | Quantos dias de cada cadete a TV e a página do efetivo mostram |
 
 Ver os ADRs [0004](adr/0004-tv-por-polling.md) e [0005](adr/0005-tv-por-chave.md).
 
