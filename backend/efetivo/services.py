@@ -201,9 +201,17 @@ def ficha_do_dia(dia: date) -> tuple[ControleEfetivo | None, list[Linha]]:
         presencas = Presenca.objects.filter(controle=registro).select_related(
             "cadete", "turma", "motivo"
         )
-        return registro, [
+        linhas = [
             Linha(p.cadete, p.turma, p.presente, p.motivo, p.local, p.retorno) for p in presencas
         ]
+        if dia == dia_de_servico():
+            # Quem entrou (ou foi reativado) depois da chamada de hoje aparece presente, para
+            # a próxima chamada poder marcá-lo.
+            na_ficha = {linha.cadete.pk for linha in linhas}
+            linhas += [
+                Linha(c, c.turma, True) for c in cadetes_do_efetivo() if c.pk not in na_ficha
+            ]
+        return registro, linhas
 
     anterior = (
         ControleEfetivo.objects.filter(dia_servico__lt=dia, status=Status.APLICADO)
@@ -383,6 +391,12 @@ def registrar_controle(
     presentes). Direto e indireto são sempre do dia de serviço atual; o ajuste do
     administrador pode ser de qualquer dia até hoje."""
     hoje = dia_de_servico()
+    if tipo in (Tipo.DIRETO, Tipo.INDIRETO) and dia is not None and dia != hoje:
+        # A tela foi aberta antes da passagem de serviço e enviada depois dela.
+        raise RegraViolada(
+            f"O dia de serviço mudou desde que a chamada foi aberta (era {dia:%d/%m}, agora é "
+            f"{hoje:%d/%m}). Recarregue a página e faça a chamada do dia atual."
+        )
     if tipo == Tipo.DIRETO:
         if not pode_controle_direto(usuario, hoje):
             raise SemPermissao
@@ -434,7 +448,7 @@ def registrar_controle(
     return controle
 
 
-def _decidir(usuario, controle) -> ControleEfetivo:
+def _decidir(usuario, controle, *, conferir_ficha: bool = True) -> ControleEfetivo:
     _travar_controles()
     controle = ControleEfetivo.objects.select_for_update().get(pk=controle.pk)
     if not pode_decidir(usuario, controle):
@@ -445,7 +459,7 @@ def _decidir(usuario, controle) -> ControleEfetivo:
         raise RegraViolada("Já houve uma chamada mais recente deste dia; faça uma nova.")
     if controle.status != Status.PENDENTE:
         raise RegraViolada("Este controle já foi decidido.")
-    ficha = registro_do_dia(controle.dia_servico)
+    ficha = registro_do_dia(controle.dia_servico) if conferir_ficha else None
     if ficha is not None and ficha.aplicado_em > controle.feito_em:
         # Defesa extra: a proposta é mais antiga que a ficha que vale; confirmar sobrescreveria
         # uma chamada mais nova.
@@ -464,7 +478,9 @@ def confirmar_controle(usuario, controle) -> ControleEfetivo:
     controle.decidido_por = usuario
     controle.decidido_em = agora
     controle.save(update_fields=["status", "aplicado_em", "decidido_por", "decidido_em"])
-    _superar_pendentes(controle.dia_servico, controle.feito_em, exceto=controle)
+    # Todo pendente do dia que sobrar é mais antigo que esta ficha: fica superado (confirmar
+    # depois sobrescreveria uma ficha mais nova).
+    _superar_pendentes(controle.dia_servico, timezone.now(), exceto=controle)
     transaction.on_commit(_limpar_cache_tv)
     return controle
 
@@ -474,7 +490,8 @@ def rejeitar_controle(usuario, controle, motivo: str) -> ControleEfetivo:
     motivo = " ".join(motivo.split())
     if not motivo:
         raise RegraViolada("Informe o motivo da rejeição.")
-    controle = _decidir(usuario, controle)
+    # Rejeitar não muda a ficha: vale mesmo para proposta mais antiga que ela.
+    controle = _decidir(usuario, controle, conferir_ficha=False)
     controle.status = Status.REJEITADO
     controle.motivo_rejeicao = motivo
     controle.decidido_por = usuario

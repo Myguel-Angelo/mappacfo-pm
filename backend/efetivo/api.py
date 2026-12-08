@@ -97,7 +97,9 @@ def painel(request, dia: date | None = None):
         ControleEfetivo.objects.filter(
             status=ControleEfetivo.Status.PENDENTE,
             **({} if services.pode_gerenciar(request.user) else {"dia_servico": hoje}),
-        ).count()
+        )
+        .exclude(feito_por=request.user)  # ninguém decide a própria proposta
+        .count()
         if pode_decidir
         else 0
     )

@@ -508,3 +508,39 @@ def test_quem_deixou_de_ser_antigo_continua_editavel(api, admin):
     )
     assert resp.status_code == 200, resp.json()
     assert resp.json()["email"] == "novo@exemplo.com"
+
+
+# Terceira revisão
+
+
+def test_confirmar_uma_proposta_supera_as_outras_do_dia(cad_de_dia, antigo):
+    primeira = services.registrar_controle(antigo, "indireto", [])
+    segunda = services.registrar_controle(cadete_antigo(), "indireto", [])
+    services.confirmar_controle(cad_de_dia, primeira)
+    segunda.refresh_from_db()
+    assert segunda.status == "superado"
+
+
+def test_rejeitar_funciona_mesmo_com_ficha_mais_nova(cad_de_dia, antigo, admin):
+    indireto = services.registrar_controle(antigo, "indireto", [])
+    services.registrar_controle(cad_de_dia, "direto", [])
+    ControleEfetivo.objects.filter(pk=indireto.pk).update(status="pendente")
+    assert services.rejeitar_controle(admin, indireto, "Velha").status == "rejeitado"
+
+
+def test_novato_aparece_no_painel_depois_da_chamada(cad_de_dia, hoje):
+    services.registrar_controle(cad_de_dia, "direto", [])
+    novato = UsuarioFactory(cadete=True)
+    ids = [c["id"] for t in services.painel(hoje)["turmas"] for c in t["cadetes"]]
+    assert novato.pk in ids
+
+
+def test_chamada_aberta_antes_da_passagem_nao_grava_no_dia_seguinte(cad_de_dia, hoje):
+    with pytest.raises(RegraViolada, match="dia de serviço mudou"):
+        services.registrar_controle(cad_de_dia, "direto", [], dia=hoje - timedelta(days=1))
+
+
+def test_contador_do_escalado_nao_inclui_a_propria_proposta(api, cad_de_dia):
+    services.registrar_controle(cad_de_dia, "indireto", [])
+    entrar(api, cad_de_dia)
+    assert api.get("efetivo/painel").json()["pendentes"] == 0
