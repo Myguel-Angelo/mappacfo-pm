@@ -32,7 +32,7 @@ export function FazerControle() {
   const [parametros] = useSearchParams();
   const diaPedido = parametros.get("dia") ?? "";
   const dia = tipo === "ajuste" && dataValida(diaPedido) ? diaPedido : undefined;
-  const painel = usePainel(dia);
+  const painel = usePainel(dia, { atualizar: false });
   const motivos = useMotivosAusencia();
 
   if (tipo !== "direto" && tipo !== "indireto" && tipo !== "ajuste") return <NaoEncontrada />;
@@ -152,7 +152,9 @@ function Chamada({
     registrar.mutate(
       {
         tipo,
-        ...(tipo === "ajuste" ? { dia: painel.dia } : {}),
+        // Sempre o dia em que a chamada foi aberta: se o dia de serviço virou nesse meio
+        // tempo, o servidor recusa em vez de gravar no dia errado.
+        dia: painel.dia,
         ausencias: idsFora.map((id) => ({
           cadete_id: id,
           motivo_id: Number(fora[id].motivo_id),

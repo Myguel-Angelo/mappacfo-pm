@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useConfirmarControle, useControles, usePainel, useRejeitarControle } from "@/api/efetivo";
 import { mensagemDeErro } from "@/api/erros";
 import type { Controle, Painel } from "@/api/tipos";
+import { useUsuario } from "@/auth/sessao";
 import { Titulo } from "@/components/anotacoes";
 import { Carregando, ErroCarregar, Vazio } from "@/components/estados";
 import { Button } from "@/components/ui/button";
@@ -109,6 +110,8 @@ function Pendente({ controle }: { controle: Controle }) {
 }
 
 function PendenteDoDia({ controle, painel }: { controle: Controle; painel: Painel }) {
+  const usuario = useUsuario();
+  const propria = controle.feito_por.numerica === usuario.numerica;
   const confirmar = useConfirmarControle();
   const rejeitar = useRejeitarControle();
   const [rejeitando, setRejeitando] = useState(false);
@@ -135,23 +138,29 @@ function PendenteDoDia({ controle, painel }: { controle: Controle; painel: Paine
           <Lista titulo="Mudam de motivo, local ou retorno" itens={mudam} />
         </>
       )}
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Button
-          variant="sucesso"
-          disabled={confirmar.isPending}
-          onClick={() =>
-            confirmar.mutate(controle.id, {
-              onSuccess: () => toast.success("Controle confirmado. A TV atualiza em segundos."),
-              onError: (erro) => toast.error(mensagemDeErro(erro)),
-            })
-          }
-        >
-          <Check aria-hidden /> Confirmar
-        </Button>
-        <Button variant="destructive" onClick={() => setRejeitando(true)}>
-          <X aria-hidden /> Rejeitar
-        </Button>
-      </div>
+      {propria ? (
+        <p className="text-sm text-muted-foreground">
+          Proposta sua: quem decide é outro escalado do dia ou o administrador.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button
+            variant="sucesso"
+            disabled={confirmar.isPending}
+            onClick={() =>
+              confirmar.mutate(controle.id, {
+                onSuccess: () => toast.success("Controle confirmado. A TV atualiza em segundos."),
+                onError: (erro) => toast.error(mensagemDeErro(erro)),
+              })
+            }
+          >
+            <Check aria-hidden /> Confirmar
+          </Button>
+          <Button variant="destructive" onClick={() => setRejeitando(true)}>
+            <X aria-hidden /> Rejeitar
+          </Button>
+        </div>
+      )}
 
       <DialogConfirmar
         aberto={rejeitando}

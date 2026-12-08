@@ -45,12 +45,14 @@ function useEscrita<V, R>(chamada: (variaveis: V) => Promise<R>) {
 // Cadete de serviço
 
 /** A ficha de um dia (padrão: o dia de serviço atual), com os últimos dias de cada cadete. */
-export function usePainel(dia?: string) {
+export function usePainel(dia?: string, { atualizar = true }: { atualizar?: boolean } = {}) {
   return useQuery({
     queryKey: [...chaves.painel, dia ?? "hoje"],
     queryFn: ({ signal }) => api<Painel>(`/efetivo/painel${dia ? `?dia=${dia}` : ""}`, { signal }),
-    // Outro cadete pode ter feito a chamada: a tela se atualiza sozinha.
-    refetchInterval: 30_000,
+    // Outro cadete pode ter feito a chamada: a tela se atualiza sozinha. Na chamada em
+    // andamento, não (uma atualização com outro dia jogaria fora o que já foi marcado).
+    refetchInterval: atualizar ? 30_000 : false,
+    refetchOnWindowFocus: atualizar,
   });
 }
 

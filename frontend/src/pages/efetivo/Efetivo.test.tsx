@@ -122,6 +122,7 @@ test("a chamada começa como estava e envia todos os ausentes", async () => {
   await waitFor(() => expect(enviados).toHaveLength(1));
   expect(enviados[0]).toEqual({
     tipo: "direto",
+    dia: "2026-12-08", // o dia em que a chamada foi aberta
     ausencias: expect.arrayContaining([
       { cadete_id: 10, motivo_id: 1, local: "UPA da Cohab", retorno: null },
       { cadete_id: 11, motivo_id: 1, local: "Casa", retorno: null },
