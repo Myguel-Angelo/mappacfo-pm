@@ -50,8 +50,9 @@ MESES = {
     "DEZEMBRO": 12,
 }
 
-# Período no título: "ESCALA DE SERVIÇO – 25/08/2026 A 31/08/2026".
-_PERIODO = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})\s*A\s*(\d{1,2})/(\d{1,2})/(\d{4})", re.I)
+# Período no título: "ESCALA DE SERVIÇO – 25/08/2026 A 31/08/2026" ou "01/12 A 07/12/2026" (o
+# primeiro ano pode faltar).
+_PERIODO = re.compile(r"(\d{1,2})/(\d{1,2})(?:/(\d{4}))?\s*A\s*(\d{1,2})/(\d{1,2})/(\d{4})", re.I)
 # Cabeçalho do dia, comparado sem espaços nem acentos: o PDF às vezes cola as palavras
 # ("ESCALADESERVIÇO28DE AGOSTODE2026").
 _DIA = re.compile(r"ESCALADESERVICO\D*?(\d{1,2})DE([A-Z]+?)DE(\d{4})")
@@ -124,10 +125,12 @@ def ler_pdf(conteudo: bytes) -> dict:
     periodo = next((p for p in map(_PERIODO.search, texto) if p), None)
     if periodo is None:
         raise RegraViolada(
-            'Não achei o período da escala no título ("ESCALA DE SERVIÇO – 25/08/2026 A '
-            '31/08/2026").'
+            'Não achei o período da escala no título ("ESCALA DE SERVIÇO – 01/12 A 07/12/2026").'
         )
-    d1, m1, a1, d2, m2, a2 = map(int, periodo.groups())
+    d1, m1, a1, d2, m2, a2 = periodo.groups()
+    d1, m1, d2, m2, a2 = int(d1), int(m1), int(d2), int(m2), int(a2)
+    # Sem o primeiro ano: o da segunda data, ou o anterior se a escala vira o ano (29/12 A 04/01).
+    a1 = int(a1) if a1 else (a2 - 1 if m1 > m2 else a2)
     inicio, fim = _data(d1, m1, a1), _data(d2, m2, a2)
     if inicio is None or fim is None or fim < inicio or (fim - inicio).days > 31:
         raise RegraViolada("O período no título da escala é inválido.")

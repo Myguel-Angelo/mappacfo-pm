@@ -369,3 +369,17 @@ def test_previa_confirmada_nao_se_edita(api, admin, cadetes):
     resp = editar(api, previa, linha["linha"], removida=True)
     assert resp.status_code == 400
     assert "já foi confirmada" in resp.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("titulo", "inicio", "fim"),
+    [
+        ("ESCALA DE SERVIÇO – 01/12 A 07/12/2026", date(2026, 12, 1), date(2026, 12, 7)),
+        ("ESCALA DE SERVIÇO – 29/12 A 04/01/2027", date(2026, 12, 29), date(2027, 1, 4)),
+        ("ESCALA DE SERVIÇO – 25/08/2026 A 31/08/2026", date(2026, 8, 25), date(2026, 8, 31)),
+    ],
+)
+def test_periodo_com_ou_sem_o_primeiro_ano(titulo, inicio, fim):
+    pdf = gerar_pdf([titulo, "ESCALA DE SERVIÇO – 01 DE DEZEMBRO DE 2026", ESCALA[6]])
+    lido = importacao.ler_pdf(pdf)
+    assert (lido["data_inicio"], lido["data_fim"]) == (inicio, fim)
