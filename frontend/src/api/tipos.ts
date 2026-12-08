@@ -24,6 +24,7 @@ export type AdminAuditoriaPagina = S["AdminAuditoriaPaginaOut"];
 export type AdminAcesso = S["AdminAcessoOut"];
 export type AdminTentativa = S["AdminTentativaOut"];
 export type Painel = S["PainelOut"];
+export type MeuServico = S["MeuServicoOut"];
 export type TurmaPainel = S["TurmaPainelOut"];
 export type CadetePainel = S["CadetePainelOut"];
 export type EstadoDia = S["CadetePainelOut"]["historico"][number];

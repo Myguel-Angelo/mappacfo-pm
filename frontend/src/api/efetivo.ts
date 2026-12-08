@@ -9,6 +9,7 @@ import type {
   ImportacaoEscala,
   MotivoAusencia,
   MotivoGestao,
+  MeuServico,
   Painel,
   PainelTv,
   PainelTvCriado,
@@ -50,6 +51,15 @@ export function usePainel(dia?: string) {
     queryFn: ({ signal }) => api<Painel>(`/efetivo/painel${dia ? `?dia=${dia}` : ""}`, { signal }),
     // Outro cadete pode ter feito a chamada: a tela se atualiza sozinha.
     refetchInterval: 30_000,
+  });
+}
+
+/** Para a tela inicial: a equipe de serviço de hoje, se quem está logado faz parte dela. */
+export function useMeuServico() {
+  return useQuery({
+    queryKey: ["efetivo", "meu-servico"],
+    queryFn: ({ signal }) => api<MeuServico>("/efetivo/meu-servico", { signal }),
+    staleTime: 60_000,
   });
 }
 

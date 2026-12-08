@@ -31,6 +31,7 @@ from efetivo.schemas import (
     ImportacaoEscalaOut,
     LinhaEditarIn,
     LinhaIncluirIn,
+    MeuServicoOut,
     MotivoEditarIn,
     MotivoGestaoOut,
     MotivoIn,
@@ -107,6 +108,16 @@ def painel(request, dia: date | None = None):
         "pendentes": pendentes,
         "escalados": services.escala_do_dia(dia),
     }
+
+
+@router.get("/meu-servico", response=MeuServicoOut)
+def meu_servico(request):
+    """Para a tela inicial de qualquer usuário: se está escalado hoje, a sua função e a equipe
+    de serviço do dia. Não mostra o efetivo, só a escala."""
+    hoje = services.dia_de_servico()
+    escala = list(services.escala_do_dia(hoje))
+    minhas = [e.funcao for e in escala if e.cadete_id == request.user.pk]
+    return {"dia": hoje, "minhas_funcoes": minhas, "escalados": escala if minhas else []}
 
 
 @router.get("/cadetes", response={200: list[CadeteEfetivoOut], 403: ErroOut})

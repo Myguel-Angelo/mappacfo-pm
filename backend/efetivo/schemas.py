@@ -67,6 +67,12 @@ class EscaladoOut(Schema):
     turno: Turno
 
 
+class MeuServicoOut(Schema):
+    dia: date
+    minhas_funcoes: list[str]  # vazia: quem pergunta não está escalado hoje
+    escalados: list[EscaladoOut]  # a equipe do dia (vazia se quem pergunta não está nela)
+
+
 class RegistroOut(Schema):
     """A ficha oficial do dia (o último controle aplicado nele)."""
 

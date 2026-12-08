@@ -742,6 +742,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/efetivo/meu-servico": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Meu Servico
+         * @description Para a tela inicial de qualquer usuário: se está escalado hoje, a sua função e a equipe
+         *     de serviço do dia. Não mostra o efetivo, só a escala.
+         */
+        get: operations["efetivo_api_meu_servico"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/efetivo/cadetes": {
         parameters: {
             query?: never;
@@ -1811,6 +1832,18 @@ export interface components {
          * @enum {string}
          */
         Turno: "24h" | "1qtu" | "2qtu" | "sobreaviso" | "outro";
+        /** MeuServicoOut */
+        MeuServicoOut: {
+            /**
+             * Dia
+             * Format: date
+             */
+            dia: string;
+            /** Minhas Funcoes */
+            minhas_funcoes: string[];
+            /** Escalados */
+            escalados: components["schemas"]["EscaladoOut"][];
+        };
         /** CadeteEfetivoOut */
         CadeteEfetivoOut: {
             /** Id */
@@ -4120,6 +4153,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_meu_servico: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeuServicoOut"];
                 };
             };
         };

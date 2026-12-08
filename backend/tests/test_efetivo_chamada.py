@@ -305,7 +305,6 @@ def test_quem_nao_pode_nao_registra(antigo, hoje):
         ("repetido", "mais de uma vez"),
         ("fora_do_efetivo", "não está no efetivo"),
         ("motivo_inativo", "Motivo inválido"),
-        ("local_vazio", "Informe onde"),
         ("retorno_no_dia", "depois do dia"),
     ],
 )
@@ -318,8 +317,6 @@ def test_validacao_da_chamada(antigo, motivo, hoje, caso, mensagem):
         lista = [fora(UsuarioFactory(oficial=True), motivo)]
     elif caso == "motivo_inativo":
         lista = [fora(cadete, MotivoAusencia.objects.create(nome="Velho", ativo=False))]
-    elif caso == "local_vazio":
-        lista = [fora(cadete, motivo, local="  ")]
     elif caso == "retorno_no_dia":
         lista = [fora(cadete, motivo, retorno=hoje)]
     with pytest.raises(RegraViolada, match=mensagem):
@@ -426,3 +423,29 @@ def test_ano_do_curso_vem_das_turmas_e_nao_do_calendario():
     terceiro.ativa = False
     terceiro.save()
     assert services.ano_do_curso(segundo) == 3
+
+
+def test_ausente_sem_localizacao(antigo, motivo):
+    cadete = UsuarioFactory(cadete=True)
+    controle = services.registrar_controle(antigo, "indireto", [fora(cadete, motivo, local="  ")])
+    assert controle.presencas.get(cadete=cadete).local == ""
+
+
+def test_meu_servico_mostra_a_equipe_so_para_quem_esta_escalado(api, hoje):
+    sentinela = UsuarioFactory(cadete=True)  # 1º ano também vê a própria escala
+    EscalaFactory(data=hoje, cadete=sentinela, funcao="Sentinela")
+    cad = cadete_antigo()
+    EscalaFactory(data=hoje, cadete=cad, funcao="CAD de Dia")
+
+    entrar(api, sentinela)
+    dados = api.get("efetivo/meu-servico").json()
+    assert dados["minhas_funcoes"] == ["Sentinela"]
+    assert {e["funcao"] for e in dados["escalados"]} == {"Sentinela", "CAD de Dia"}
+
+    api.post("auth/logout")
+    entrar(api, UsuarioFactory(cadete=True))
+    assert api.get("efetivo/meu-servico").json() == {
+        "dia": hoje.isoformat(),
+        "minhas_funcoes": [],
+        "escalados": [],
+    }
