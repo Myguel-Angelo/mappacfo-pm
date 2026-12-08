@@ -141,7 +141,7 @@ def test_previa_casa_pela_numerica(api, admin, cadetes):
     assert resp.status_code == 201, resp.json()
     previa = resp.json()
     assert (previa["data_inicio"], previa["data_fim"]) == ("2026-08-25", "2026-08-31")
-    assert previa["totais"] == {"ok": 5, "aviso": 3, "erro": 1, "removida": 0}
+    assert previa["totais"] == {"ok": 7, "aviso": 1, "erro": 1, "removida": 0}
 
     por_linha = {(linha["data"], linha["numerica"]): linha for linha in previa["linhas"]}
     galgani = por_linha[("2026-08-25", "22/25")]
@@ -153,9 +153,11 @@ def test_previa_casa_pela_numerica(api, admin, cadetes):
     assert thais["acao"] == "erro"
     assert "não cadastrado" in thais["erros"][0]
 
+    # Só a letra do fim difere: a letra é legítima, casa sem aviso.
+    assert por_linha[("2026-08-28", "31/23b")]["cadete"]["numerica"] == "31/23"
+    assert por_linha[("2026-08-28", "10/23")]["cadete"]["numerica"] == "10/23B"
     for numerica in ["31/23b", "10/23"]:
-        assert por_linha[("2026-08-28", numerica)]["acao"] == "aviso"
-        assert "no cadastro" in por_linha[("2026-08-28", numerica)]["avisos"][0]
+        assert por_linha[("2026-08-28", numerica)]["acao"] == "ok"
     fulano = por_linha[("2026-08-28", "14/25")]
     assert (fulano["acao"], fulano["cadete"]["nome_guerra"]) == ("aviso", "Holanda")
     assert "Nome diferente" in fulano["avisos"][0]
@@ -246,7 +248,10 @@ def editar(api, previa, numero, **dados):
 
 
 def test_escolher_o_cadete_de_quem_nao_tem_cadastro(api, admin, cadetes):
-    thais = UsuarioFactory(cadete=True, turma=TurmaFactory(nome="CFO 3"), nome_guerra="Thais")
+    # Nome que não bate com "Thais": a linha só se resolve escolhendo à mão.
+    thais = UsuarioFactory(
+        cadete=True, turma=TurmaFactory(nome="CFO 3"), nome_guerra="Rocha", nome="Ana Rocha"
+    )
     previa = enviar(api, gerar_pdf(ESCALA)).json()
     linha = _linha(previa, "2026-08-25", "40/23")
     assert linha["acao"] == "erro"
@@ -383,3 +388,25 @@ def test_periodo_com_ou_sem_o_primeiro_ano(titulo, inicio, fim):
     pdf = gerar_pdf([titulo, "ESCALA DE SERVIÇO – 01 DE DEZEMBRO DE 2026", ESCALA[6]])
     lido = importacao.ler_pdf(pdf)
     assert (lido["data_inicio"], lido["data_fim"]) == (inicio, fim)
+
+
+def test_numerica_diferente_casa_pelo_nome_unico(api, admin, cadetes):
+    # Escala com "21/26 Silva Maia"; no cadastro ele é 21/21 (numérica legítima, turma antiga).
+    silva = UsuarioFactory(
+        cadete=True, turma=TurmaFactory(nome="CFO 1"), numerica="21/21", nome_guerra="Silva Maia"
+    )
+    escala = [*ESCALA[:7], "20. Plantão de alojamento Cad PM 21/26 Silva Maia 869465 (99) 2º QTU"]
+    previa = enviar(api, gerar_pdf(escala)).json()
+    linha = _linha(previa, "2026-08-25", "21/26")
+    assert (linha["acao"], linha["cadete"]["id"]) == ("aviso", silva.pk)
+    assert "casado pelo nome" in linha["avisos"][0]
+
+
+def test_nome_ambiguo_nao_casa(api, admin, cadetes):
+    for numerica in ["50/21", "51/21"]:
+        UsuarioFactory(
+            cadete=True, numerica=numerica, nome_guerra=f"Silva {numerica[:2]}", nome="Fulano Silva"
+        )
+    escala = [*ESCALA[:7], "20. Sentinela Cad PM 99/26 Silva 869465 (99) 2º QTU"]
+    previa = enviar(api, gerar_pdf(escala)).json()
+    assert _linha(previa, "2026-08-25", "99/26")["acao"] == "erro"

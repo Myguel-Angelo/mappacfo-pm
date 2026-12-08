@@ -245,18 +245,27 @@ def analisar(linhas: list[dict], inicio: date, fim: date) -> list[dict]:
             chave = num.chave(linha["numerica"])
             cadete = por_chave.get(chave)
             if cadete is None:
+                # A letra do fim é legítima (turma antiga, caso específico) e às vezes falta
+                # num dos lados: "31/23B" na escala é o "31/23" do cadastro, sem aviso.
                 parecidos = por_base.get(_base(chave), [])
                 if len(parecidos) == 1:
                     cadete = parecidos[0]
+            if cadete is None:
+                # Numérica diferente de vez ("21/26" na escala, "21/21" no cadastro): tenta
+                # pelo nome, e só aceita se um único cadete tiver esse nome.
+                pelo_nome = [c for c in cadetes if _nome_confere(linha.get("nome") or "", c)]
+                if len(pelo_nome) == 1:
+                    cadete = pelo_nome[0]
                     avisos.append(
-                        f"Numérica {linha['numerica']} na escala, {cadete.numerica} no cadastro."
+                        f"Numérica {linha['numerica']} na escala, {cadete.numerica} no "
+                        f"cadastro: casado pelo nome ({cadete.nome_guerra}). Confira."
                     )
             if cadete is None:
                 erros.append(
                     f"Cadete {linha['numerica']} não cadastrado (ou desativado): "
                     "escolha o cadete certo ou tire a linha."
                 )
-            elif not _nome_confere(linha.get("nome") or "", cadete):
+            elif not avisos and not _nome_confere(linha.get("nome") or "", cadete):
                 avisos.append(
                     f'Nome diferente: "{linha["nome"]}" na escala, '
                     f'"{cadete.nome_guerra}" ({cadete.nome}) no cadastro.'
