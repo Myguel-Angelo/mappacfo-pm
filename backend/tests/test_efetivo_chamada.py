@@ -477,3 +477,34 @@ def test_me_diz_quem_ve_o_efetivo(api):
     api.post("auth/logout")
     entrar(api, UsuarioFactory(cadete=True, perms=[services.PERM_CONTROLAR]))
     assert api.get("auth/me").json()["ve_efetivo"] is False
+
+
+# Segunda revisão
+
+
+def test_escalado_so_ve_as_propostas_de_hoje(api, cad_de_dia, antigo, admin, hoje):
+    de_ontem = services.registrar_controle(antigo, "indireto", [])
+    ControleEfetivo.objects.filter(pk=de_ontem.pk).update(dia_servico=hoje - timedelta(days=1))
+    de_hoje = services.registrar_controle(cadete_antigo(), "indireto", [])
+
+    entrar(api, cad_de_dia)
+    ids = [c["id"] for c in api.get("efetivo/controles?status=pendente").json()]
+    assert ids == [de_hoje.pk]
+    assert api.get("efetivo/painel").json()["pendentes"] == 1
+
+    api.post("auth/logout")
+    entrar(api, admin)  # o administrador vê e decide os de qualquer dia
+    assert len(api.get("efetivo/controles?status=pendente").json()) == 2
+
+
+def test_quem_deixou_de_ser_antigo_continua_editavel(api, admin):
+    cadete = cadete_antigo()
+    turma = cadete.turma
+    turma.ativa = False
+    turma.save()
+    entrar(api, admin)
+    resp = api.patch(
+        f"admin/usuarios/{cadete.pk}", {"email": "novo@exemplo.com", "controlar_efetivo": True}
+    )
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["email"] == "novo@exemplo.com"

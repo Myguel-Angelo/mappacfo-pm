@@ -133,3 +133,18 @@ def test_controles_aparecem_na_auditoria(api, admin):
     services.registrar_controle(antigo, "indireto", [])
     itens = api.get("admin/auditoria?tipo=controle").json()["items"]
     assert itens and "Controle indireto" in itens[0]["descricao"]
+
+
+def test_nao_escala_cadete_de_turma_arquivada(api, admin):
+    from tests.factories import TurmaFactory
+
+    arquivado = UsuarioFactory(cadete=True, turma=TurmaFactory(nome="Formada", ativa=False))
+    resp = api.post(
+        "efetivo/gestao/escala",
+        {
+            "data": services.dia_de_servico().isoformat(),
+            "cadete_id": arquivado.pk,
+            "funcao": "Sentinela",
+        },
+    )
+    assert resp.status_code == 400

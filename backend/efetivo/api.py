@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from ninja import File, Query, Router, Status
 from ninja.files import UploadedFile
@@ -75,10 +75,13 @@ def _controles():
 
 
 def _controles_visiveis(usuario):
-    """Quem decide vê todos; os demais, só os próprios."""
+    """O administrador vê todos (e decide os de qualquer dia). O escalado de hoje vê os seus e
+    os de hoje, que são os que ele pode decidir. Os demais, só os próprios."""
     qs = _controles()
-    if services.pode_decidir(usuario):
+    if services.pode_gerenciar(usuario):
         return qs
+    if services.pode_decidir(usuario):
+        return qs.filter(Q(feito_por=usuario) | Q(dia_servico=services.dia_de_servico()))
     return qs.filter(feito_por=usuario)
 
 

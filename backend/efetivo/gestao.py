@@ -9,7 +9,7 @@ import secrets
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from core.erros import RegraViolada
@@ -57,9 +57,9 @@ def editar_motivo(admin, motivo, *, nome=None, ativo=None) -> MotivoAusencia:
 
 
 def _cadete(cadete_id) -> Usuario:
-    cadete = Usuario.objects.cadetes().filter(pk=cadete_id).first()
+    cadete = Usuario.objects.cadetes().filter(pk=cadete_id, turma__ativa=True).first()
     if cadete is None:
-        raise RegraViolada("Escolha um cadete ativo.")
+        raise RegraViolada("Escolha um cadete ativo de uma turma ativa.")
     return cadete
 
 
@@ -87,9 +87,19 @@ def _gravar(escala: Escala) -> Escala:
     return escala
 
 
+def _travar_escala():
+    """A mesma trava da confirmação da importação: um lançamento manual espera a importação
+    terminar (e vice-versa), em vez de as duas gravarem o mesmo dia ao mesmo tempo."""
+    from efetivo.importacao import TRAVA_IMPORTACAO
+
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [TRAVA_IMPORTACAO])
+
+
 @transaction.atomic
 def escalar(admin, *, data: date, cadete_id: int, funcao: str, turno: str) -> Escala:
     exigir(admin, PERM_GERENCIAR)
+    _travar_escala()
     escala = Escala(
         data=data, cadete=_cadete(cadete_id), funcao=_funcao(funcao), turno=_turno(turno)
     )
@@ -101,6 +111,7 @@ def escalar(admin, *, data: date, cadete_id: int, funcao: str, turno: str) -> Es
 def editar_escala(admin, escala, *, cadete_id=None, funcao=None, turno=None) -> Escala:
     """Troca de serviço: outro cadete na mesma função, ou outra função/turno."""
     exigir(admin, PERM_GERENCIAR)
+    _travar_escala()
     escala = Escala.objects.select_for_update().get(pk=escala.pk)
     if cadete_id is not None:
         escala.cadete = _cadete(cadete_id)

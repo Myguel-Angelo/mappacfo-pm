@@ -115,7 +115,12 @@ PERM_CONTROLAR_EFETIVO = "efetivo.controlar_efetivo"
 
 
 def _aplicar_permissao(usuario, codigo: str, valor: bool):
-    if codigo == PERM_CONTROLAR_EFETIVO and valor:
+    # A regra do 3º ano vale ao dar a permissão. Quem já a tem continua editável (nome,
+    # e-mail...) mesmo se deixou de ser cadete antigo; tirar a permissão é escolha do painel.
+    ja_tem = usuario.user_permissions.filter(
+        content_type__app_label="efetivo", codename="controlar_efetivo"
+    ).exists()
+    if codigo == PERM_CONTROLAR_EFETIVO and valor and not ja_tem:
         from efetivo.services import cadete_antigo  # o app efetivo depende deste, não o contrário
 
         if not cadete_antigo(usuario):

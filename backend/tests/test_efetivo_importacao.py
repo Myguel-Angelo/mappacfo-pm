@@ -417,3 +417,19 @@ def test_nome_ambiguo_nao_casa(api, admin, cadetes):
     escala = [*ESCALA[:7], "20. Sentinela Cad PM 99/26 Silva 869465 (99) 2º QTU"]
     previa = enviar(api, gerar_pdf(escala)).json()
     assert _linha(previa, "2026-08-25", "99/26")["acao"] == "erro"
+
+
+def test_conflito_ao_gravar_vira_mensagem(api, admin, cadetes, monkeypatch):
+    from django.db import IntegrityError
+
+    previa = enviar(api, gerar_pdf(ESCALA)).json()
+    manual = EscalaFactory(data=date(2026, 8, 26))
+
+    def conflito(*args, **kwargs):
+        raise IntegrityError("escala_cadete_uma_vez_no_dia")
+
+    monkeypatch.setattr(Escala.objects, "create", conflito)
+    resp = api.post(f"efetivo/gestao/importacoes/{previa['id']}/confirmar")
+    assert resp.status_code == 400
+    assert "confirme de novo" in resp.json()["detail"]
+    assert Escala.objects.filter(pk=manual.pk).exists()  # nada foi alterado

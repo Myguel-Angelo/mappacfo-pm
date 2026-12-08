@@ -16,7 +16,7 @@ from datetime import date, timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from contas import nome_guerra as ng
@@ -31,7 +31,7 @@ Usuario = get_user_model()
 
 TAMANHO_MAXIMO = 5 * 1024 * 1024  # 5 MB (a escala de agosto tem 466 KB)
 PAGINAS_MAXIMAS = 30
-_TRAVA_IMPORTACAO = 6_000_004
+TRAVA_IMPORTACAO = 6_000_004  # também usada pelos ajustes manuais da escala (gestao.py)
 
 OK, AVISO, ERRO, REMOVIDA = "ok", "aviso", "erro", "removida"
 
@@ -456,7 +456,7 @@ def confirmar(admin, importacao) -> dict:
     substitui o que havia nesses dias. Linhas com erro ou tiradas ficam de fora."""
     importacao = _previa_aberta(admin, importacao)
     with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_TRAVA_IMPORTACAO])
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [TRAVA_IMPORTACAO])
     # O cadastro pode ter mudado desde a prévia: analisa de novo.
     linhas = analisar(importacao.linhas, importacao.data_inicio, importacao.data_fim)
     validas = [linha for linha in linhas if linha["acao"] in (OK, AVISO)]
@@ -466,14 +466,21 @@ def confirmar(admin, importacao) -> dict:
     substituidas, _ = Escala.objects.filter(
         data__gte=importacao.data_inicio, data__lte=importacao.data_fim
     ).delete()  # o histórico guarda o que saiu
-    for linha in validas:  # create() um a um: cada linha entra no histórico
-        Escala.objects.create(
-            data=linha["data"],
-            cadete_id=linha["cadete_id"],
-            funcao=linha["funcao"][:60],
-            turno=linha["turno"],
-            importacao=importacao,
-        )
+    try:
+        with transaction.atomic():
+            for linha in validas:  # create() um a um: cada linha entra no histórico
+                Escala.objects.create(
+                    data=linha["data"],
+                    cadete_id=linha["cadete_id"],
+                    funcao=linha["funcao"][:60],
+                    turno=linha["turno"],
+                    importacao=importacao,
+                )
+    except IntegrityError:
+        raise RegraViolada(
+            "A escala desses dias mudou enquanto a importação era gravada. Nada foi alterado: "
+            "confirme de novo."
+        ) from None
 
     importacao.linhas = linhas
     importacao.confirmada_em = timezone.now()
