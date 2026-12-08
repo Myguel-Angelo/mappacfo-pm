@@ -205,12 +205,12 @@ def ficha_do_dia(dia: date) -> tuple[ControleEfetivo | None, list[Linha]]:
             Linha(p.cadete, p.turma, p.presente, p.motivo, p.local, p.retorno) for p in presencas
         ]
         if dia == dia_de_servico():
-            # Quem entrou (ou foi reativado) depois da chamada de hoje aparece presente, para
-            # a próxima chamada poder marcá-lo.
+            # Hoje a ficha acompanha o efetivo atual: quem entrou (ou foi reativado) depois da
+            # chamada aparece presente, e quem saiu (desativado, turma arquivada) sai.
+            atuais = {c.pk: c for c in cadetes_do_efetivo()}
+            linhas = [linha for linha in linhas if linha.cadete.pk in atuais]
             na_ficha = {linha.cadete.pk for linha in linhas}
-            linhas += [
-                Linha(c, c.turma, True) for c in cadetes_do_efetivo() if c.pk not in na_ficha
-            ]
+            linhas += [Linha(c, c.turma, True) for pk, c in atuais.items() if pk not in na_ficha]
         return registro, linhas
 
     anterior = (

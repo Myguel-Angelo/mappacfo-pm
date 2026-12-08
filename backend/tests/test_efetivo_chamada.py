@@ -544,3 +544,14 @@ def test_contador_do_escalado_nao_inclui_a_propria_proposta(api, cad_de_dia):
     services.registrar_controle(cad_de_dia, "indireto", [])
     entrar(api, cad_de_dia)
     assert api.get("efetivo/painel").json()["pendentes"] == 0
+
+
+def test_desativado_depois_da_chamada_sai_da_ficha_de_hoje(cad_de_dia, hoje):
+    saiu = UsuarioFactory(cadete=True)
+    services.registrar_controle(cad_de_dia, "direto", [])
+    saiu.is_active = False
+    saiu.save()
+    ids = [c["id"] for t in services.painel(hoje)["turmas"] for c in t["cadetes"]]
+    assert saiu.pk not in ids
+    segunda = services.registrar_controle(cad_de_dia, "direto", [])
+    assert not segunda.presencas.filter(cadete=saiu).exists()

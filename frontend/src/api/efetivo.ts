@@ -53,6 +53,7 @@ export function usePainel(dia?: string, { atualizar = true }: { atualizar?: bool
     // andamento, não (uma atualização com outro dia jogaria fora o que já foi marcado).
     refetchInterval: atualizar ? 30_000 : false,
     refetchOnWindowFocus: atualizar,
+    refetchOnReconnect: atualizar,
   });
 }
 

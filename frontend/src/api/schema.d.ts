@@ -1879,6 +1879,7 @@ export interface components {
         /** AusenteOut */
         AusenteOut: {
             cadete: components["schemas"]["CadeteEfetivoOut"];
+            turma: components["schemas"]["TurmaCurtaOut"];
             motivo: components["schemas"]["MotivoOut"];
             /** Local */
             local: string;

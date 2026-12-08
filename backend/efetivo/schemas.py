@@ -113,6 +113,7 @@ class ControleIn(Schema):
 
 class AusenteOut(Schema):
     cadete: CadeteEfetivoOut
+    turma: TurmaCurtaOut  # a turma do dia da chamada (pode ser outra que a de hoje)
     motivo: MotivoOut
     local: str
     retorno: date | None

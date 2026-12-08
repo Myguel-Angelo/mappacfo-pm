@@ -148,3 +148,10 @@ def test_nao_escala_cadete_de_turma_arquivada(api, admin):
         },
     )
     assert resp.status_code == 400
+
+
+def test_tirar_linha_que_ja_saiu_nao_da_500(api, admin):
+    escala = EscalaFactory()
+    pk = escala.pk
+    escala.delete()
+    assert api.delete(f"efetivo/gestao/escala/{pk}").status_code == 404

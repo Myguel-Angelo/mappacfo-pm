@@ -279,7 +279,7 @@ def analisar(linhas: list[dict], inicio: date, fim: date) -> list[dict]:
                 ausencia.retorno is None or ausencia.retorno.isoformat() > linha["data"]
             ):
                 avisos.append(
-                    f"{cadete.nome_guerra} está fora da unidade neste dia "
+                    f"{cadete.nome_guerra} está fora da unidade hoje "
                     f"({ausencia.motivo.nome}): confira a troca."
                 )
             chave_dia = (linha["data"], cadete.pk)

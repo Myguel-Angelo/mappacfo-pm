@@ -66,7 +66,7 @@ def _controles():
             Prefetch(
                 "presencas",
                 queryset=Presenca.objects.filter(presente=False)
-                .select_related("cadete__turma", "motivo")
+                .select_related("cadete__turma", "turma", "motivo")
                 .order_by("turma__nome", "cadete__numerica"),
                 to_attr="lista_ausentes",
             )
@@ -297,6 +297,7 @@ def _previa(previa: ImportacaoEscala) -> dict:
 
 @router.post("/gestao/importacoes", response={201: ImportacaoEscalaOut, **ERROS})
 def gestao_previa_escala(request, arquivo: File[UploadedFile]):
+    _gestor(request)  # antes de ler o arquivo
     previa = importacao.criar_previa(
         request.user, arquivo.name or "escala.pdf", arquivo.read(importacao.TAMANHO_MAXIMO + 1)
     )

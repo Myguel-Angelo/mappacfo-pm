@@ -67,7 +67,7 @@ function diferencas(controle: Controle, painel: Painel) {
       a.cadete.id,
       {
         id: a.cadete.id,
-        rotulo: `${a.cadete.numerica} · ${a.cadete.nome_guerra} (${a.cadete.turma.nome})`,
+        rotulo: `${a.cadete.numerica} · ${a.cadete.nome_guerra} (${a.turma.nome})`,
         detalhe: detalheAusencia(a),
       },
     ]),

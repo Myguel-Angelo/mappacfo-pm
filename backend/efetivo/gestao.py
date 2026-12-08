@@ -96,6 +96,13 @@ def _travar_escala():
         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [TRAVA_IMPORTACAO])
 
 
+def _linha_da_escala(pk) -> Escala:
+    escala = Escala.objects.select_for_update().filter(pk=pk).first()
+    if escala is None:  # uma importação confirmada agora substituiu a escala do dia
+        raise RegraViolada("Esta linha não está mais na escala; recarregue a página.")
+    return escala
+
+
 @transaction.atomic
 def escalar(admin, *, data: date, cadete_id: int, funcao: str, turno: str) -> Escala:
     exigir(admin, PERM_GERENCIAR)
@@ -112,7 +119,7 @@ def editar_escala(admin, escala, *, cadete_id=None, funcao=None, turno=None) -> 
     """Troca de serviço: outro cadete na mesma função, ou outra função/turno."""
     exigir(admin, PERM_GERENCIAR)
     _travar_escala()
-    escala = Escala.objects.select_for_update().get(pk=escala.pk)
+    escala = _linha_da_escala(escala.pk)
     if cadete_id is not None:
         escala.cadete = _cadete(cadete_id)
     if funcao is not None:
@@ -127,7 +134,8 @@ def editar_escala(admin, escala, *, cadete_id=None, funcao=None, turno=None) -> 
 def tirar_da_escala(admin, escala) -> None:
     """Tira o cadete do serviço daquele dia. O histórico guarda a linha."""
     exigir(admin, PERM_GERENCIAR)
-    escala = Escala.objects.select_for_update().get(pk=escala.pk)
+    _travar_escala()
+    escala = _linha_da_escala(escala.pk)
     escala._change_reason = "Retirado da escala pelo painel"
     escala.delete()
 
