@@ -102,7 +102,12 @@ function Chamada({
         .filter((c) => !c.presente)
         .map((c) => [
           c.id,
-          { motivo_id: String(c.motivo?.id ?? ""), local: c.local, retorno: c.retorno ?? "" },
+          {
+            // Motivo desativado desde a última chamada: o campo fica vazio e pede outro.
+            motivo_id: motivos.some((m) => m.id === c.motivo?.id) ? String(c.motivo?.id) : "",
+            local: c.local,
+            retorno: c.retorno ?? "",
+          },
         ]),
     ),
   );
@@ -257,7 +262,7 @@ function Chamada({
     !termo ||
     semAcento(c.nome_guerra).includes(termo) ||
     semAcento(c.nome).includes(termo) ||
-    c.numerica.includes(termo);
+    c.numerica.toLowerCase().includes(termo);
 
   return (
     <div className="flex flex-col gap-4">

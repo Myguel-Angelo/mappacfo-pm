@@ -17,7 +17,7 @@ import { Despachadas } from "@/pages/despachadas/Despachadas";
 import { Despachar } from "@/pages/despachar/Despachar";
 import { AConfirmar } from "@/pages/efetivo/AConfirmar";
 import { Efetivo } from "@/pages/efetivo/Efetivo";
-import { PERMISSOES_EFETIVO } from "@/lib/efetivo";
+import { veEfetivo } from "@/lib/efetivo";
 import { FazerControle } from "@/pages/efetivo/FazerControle";
 import { Inicio } from "@/pages/inicio/Inicio";
 import { Login } from "@/pages/login/Login";
@@ -52,7 +52,7 @@ export function Rotas() {
             </RotaProtegida>
           }
         />
-        <Route element={<RotaProtegida permissao={[...PERMISSOES_EFETIVO]} />}>
+        <Route element={<RotaProtegida permitir={veEfetivo} />}>
           <Route path="efetivo" element={<Efetivo />} />
           <Route path="efetivo/controle/:tipo" element={<FazerControle />} />
           <Route path="efetivo/confirmar" element={<AConfirmar />} />

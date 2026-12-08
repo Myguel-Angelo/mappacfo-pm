@@ -12,7 +12,13 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
-import { useEditarEscala, useEscalar, useGestaoEscala, useTirarDaEscala } from "@/api/efetivo";
+import {
+  useEditarEscala,
+  useEscalar,
+  useGestaoEscala,
+  useMeuServico,
+  useTirarDaEscala,
+} from "@/api/efetivo";
 import type { EscalaItem } from "@/api/tipos";
 import { TabelaResponsiva, Titulo, type Coluna } from "@/components/anotacoes";
 import { Carregando, ErroCarregar } from "@/components/estados";
@@ -22,7 +28,6 @@ import { Input } from "@/components/ui/input";
 import { useUsuario } from "@/auth/sessao";
 import {
   dataValida,
-  diaDeServicoHoje,
   diasDoPeriodo,
   gravarReferenciaEscala,
   lerReferenciaEscala,
@@ -37,14 +42,26 @@ import { AbasDosDias, FormularioLinha } from "@/pages/admin/escalaComum";
 type Editando = { tipo: "novo"; data: string } | { tipo: "trocar"; item: EscalaItem };
 
 export function Escala() {
+  // O dia de serviço vem do servidor (EFETIVO_HORA_PASSAGEM), não do relógio do navegador.
+  const servico = useMeuServico();
+  if (servico.isPending) return <Carregando />;
+  if (servico.isError) {
+    return <ErroCarregar erro={servico.error} tentarDeNovo={() => void servico.refetch()} />;
+  }
+  return <EscalaDaSemana hoje={servico.data.dia} />;
+}
+
+function EscalaDaSemana({ hoje }: { hoje: string }) {
   const usuario = useUsuario();
-  const hoje = diaDeServicoHoje();
   // "Ver a partir de" é uma escolha fixa (guardada no navegador, por usuário). Sem ela, a semana
   // vai de terça a segunda, como o PDF da P/1. Os botões só mudam a semana exibida.
   const [referencia, setReferencia] = useState(() => lerReferenciaEscala(usuario.numerica));
   // O que está no campo, mesmo incompleto: só vira referência quando é uma data válida.
   const [campoData, setCampoData] = useState(referencia ?? "");
-  const [inicio, setInicio] = useState(() => referencia ?? tercaDaSemana(hoje));
+  // Abre sempre na semana de hoje, contada a partir da referência (ou de terça, sem ela).
+  const [inicio, setInicio] = useState(() =>
+    referencia ? semanaQueContem(referencia, hoje) : tercaDaSemana(hoje),
+  );
   const [diaEscolhido, setDiaEscolhido] = useState<string | null>(null);
   const dias = diasDoPeriodo(inicio, 7);
   const diaAberto =

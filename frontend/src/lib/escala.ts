@@ -1,4 +1,4 @@
-import { hojeIso, somarDias } from "@/lib/formato";
+import { somarDias } from "@/lib/formato";
 
 // Funções que aparecem na escala da academia (o campo aceita qualquer outra).
 export const FUNCOES_ESCALA = [
@@ -11,15 +11,6 @@ export const FUNCOES_ESCALA = [
   "Plantonista de Alojamento",
   "Permanência",
 ];
-
-/** Hora em que o serviço passa para o dia seguinte (EFETIVO_HORA_PASSAGEM no backend). */
-const HORA_PASSAGEM = 7;
-
-/** O dia de serviço agora: antes das 07h ainda é o serviço de ontem. */
-export function diaDeServicoHoje(agora = new Date()) {
-  const hoje = hojeIso();
-  return agora.getHours() < HORA_PASSAGEM ? somarDias(hoje, -1) : hoje;
-}
 
 /** A terça-feira da semana da escala (a P/1 publica de terça a segunda). */
 export function tercaDaSemana(iso: string) {

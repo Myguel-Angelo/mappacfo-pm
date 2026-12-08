@@ -14,22 +14,12 @@ import { formatarData, formatarDataHora } from "@/lib/formato";
 import { DialogConfirmar } from "@/pages/admin/comum";
 
 export function AConfirmar() {
-  const painel = usePainel();
   const pendentes = useControles("pendente");
 
-  const falhou = [painel, pendentes].find((c) => c.isError);
-  if (falhou) {
-    return (
-      <ErroCarregar
-        erro={falhou.error}
-        tentarDeNovo={() => {
-          void painel.refetch();
-          void pendentes.refetch();
-        }}
-      />
-    );
+  if (pendentes.isError) {
+    return <ErroCarregar erro={pendentes.error} tentarDeNovo={() => void pendentes.refetch()} />;
   }
-  if (!painel.data || !pendentes.data) return <Carregando />;
+  if (!pendentes.data) return <Carregando />;
 
   return (
     <div className="flex flex-col gap-4">
@@ -43,7 +33,7 @@ export function AConfirmar() {
       {pendentes.data.length === 0 ? (
         <Vazio>Nenhuma proposta esperando confirmação.</Vazio>
       ) : (
-        pendentes.data.map((c) => <Pendente key={c.id} controle={c} painel={painel.data} />)
+        pendentes.data.map((c) => <Pendente key={c.id} controle={c} />)
       )}
     </div>
   );
@@ -51,7 +41,8 @@ export function AConfirmar() {
 
 type Item = { id: number; rotulo: string; detalhe: string };
 
-/** O que a proposta muda em relação à ficha de hoje (ou à situação que vem do último dia). */
+/** O que a proposta muda em relação à ficha do dia dela (ou à situação que vem do último
+ * dia registrado antes dele). */
 function diferencas(controle: Controle, painel: Painel) {
   const atuais = new Map<number, Item>(
     painel.turmas.flatMap((t) =>
@@ -106,7 +97,18 @@ function Lista({ titulo, itens }: { titulo: string; itens: Item[] }) {
   );
 }
 
-function Pendente({ controle, painel }: { controle: Controle; painel: Painel }) {
+function Pendente({ controle }: { controle: Controle }) {
+  // Compara com a ficha do dia da proposta, não com a de hoje: o administrador também vê
+  // propostas de dias anteriores.
+  const painel = usePainel(controle.dia_servico);
+  if (painel.isError) {
+    return <ErroCarregar erro={painel.error} tentarDeNovo={() => void painel.refetch()} />;
+  }
+  if (!painel.data) return <Carregando linhas={2} />;
+  return <PendenteDoDia controle={controle} painel={painel.data} />;
+}
+
+function PendenteDoDia({ controle, painel }: { controle: Controle; painel: Painel }) {
   const confirmar = useConfirmarControle();
   const rejeitar = useRejeitarControle();
   const [rejeitando, setRejeitando] = useState(false);

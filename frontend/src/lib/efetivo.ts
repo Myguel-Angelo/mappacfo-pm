@@ -1,15 +1,10 @@
 import type { EstadoDia, Me } from "@/api/tipos";
-import { temPermissao } from "@/auth/sessao";
 import { formatarData } from "@/lib/formato";
 
-export const PERMISSOES_EFETIVO = [
-  "efetivo.controlar_efetivo",
-  "efetivo.gerenciar_efetivo",
-] as const;
-
-/** Vê o efetivo quem controla (cadete antigo) ou quem gerencia (administrador). */
+/** Quem vê o efetivo: o servidor decide (cadete do 3º ano em diante com a permissão, ou o
+ * administrador do efetivo); ter só a permissão não basta. */
 export function veEfetivo(usuario: Me) {
-  return PERMISSOES_EFETIVO.some((p) => temPermissao(usuario, p));
+  return usuario.ve_efetivo;
 }
 
 const hora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });

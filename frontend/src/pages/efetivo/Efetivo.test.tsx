@@ -67,7 +67,7 @@ beforeEach(() => {
   enviados = [];
   servidor.use(
     http.get("/api/auth/me", () =>
-      HttpResponse.json(usuario({ permissoes: ["efetivo.controlar_efetivo"] })),
+      HttpResponse.json(usuario({ permissoes: ["efetivo.controlar_efetivo"], ve_efetivo: true })),
     ),
     http.get("/api/efetivo/controles", () => HttpResponse.json([])),
     http.get("/api/efetivo/motivos", () => HttpResponse.json([{ id: 1, nome: "UPA" }])),
@@ -124,4 +124,31 @@ test("a chamada começa como estava e envia todos os ausentes", async () => {
       { cadete_id: 11, motivo_id: 1, local: "Casa", retorno: null },
     ]),
   });
+});
+
+test("motivo desativado vem vazio e a busca acha numérica com letra", async () => {
+  const comLetra = cadete({ id: 12, numerica: "10/23B", nome_guerra: "Ramalho" });
+  abrir(
+    {
+      pode_direto: true,
+      turmas: [
+        {
+          id: 3,
+          nome: "CFO 3",
+          efetivo: 3,
+          presentes: 1,
+          ausentes: 2,
+          cadetes: [ana, comLetra, { ...bruno, motivo: { id: 99, nome: "Desativado" } }],
+        },
+      ],
+    },
+    "/efetivo/controle/direto",
+  );
+  expect(await screen.findByRole("button", { name: "Bruno: ausente" })).toBeInTheDocument();
+  expect(screen.getByText("Bruno: escolha o motivo.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Revisar" })).toBeDisabled();
+
+  await userEvent.type(screen.getByPlaceholderText(/Filtrar/), "10/23B");
+  expect(screen.getByText("Ramalho")).toBeInTheDocument();
+  expect(screen.queryByText("Ana")).not.toBeInTheDocument();
 });

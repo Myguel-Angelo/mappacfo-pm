@@ -1,7 +1,7 @@
 import { ShieldX } from "lucide-react";
 import { Link, Navigate, Outlet, useLocation } from "react-router";
 
-import type { Permissao } from "@/api/tipos";
+import type { Me, Permissao } from "@/api/tipos";
 import { temPermissao, useSessao } from "@/auth/sessao";
 import { Carregando, ErroCarregar } from "@/components/estados";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 type Props = {
   /** Uma permissão, ou uma lista (basta ter qualquer uma). */
   permissao?: Permissao | Permissao[];
+  /** Regra própria, além das permissões (ex.: quem vê o efetivo). */
+  permitir?: (usuario: Me) => boolean;
   children?: React.ReactNode;
 };
 
@@ -16,7 +18,7 @@ type Props = {
  * Sem sessão → /login; troca de senha pendente → /trocar-senha; sem a permissão → 403.
  * Esconder a tela não é segurança: a API nega do mesmo jeito.
  */
-export function RotaProtegida({ permissao, children }: Props) {
+export function RotaProtegida({ permissao, permitir, children }: Props) {
   const sessao = useSessao();
   const { pathname } = useLocation();
 
@@ -44,6 +46,7 @@ export function RotaProtegida({ permissao, children }: Props) {
   if (exigidas.length > 0 && !exigidas.some((p) => temPermissao(usuario, p))) {
     return <SemAcesso />;
   }
+  if (permitir && !permitir(usuario)) return <SemAcesso />;
 
   return children ?? <Outlet />;
 }
