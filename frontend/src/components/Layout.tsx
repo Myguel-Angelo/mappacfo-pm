@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Camera,
   ChevronDown,
   ClipboardList,
   FolderOpen,
@@ -18,7 +19,7 @@ import { Link, NavLink, Outlet } from "react-router";
 
 import type { Me, Permissao } from "@/api/tipos";
 import { temPermissao, useLogout, useUsuario } from "@/auth/sessao";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +28,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { iniciais } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 import { veEfetivo } from "@/lib/efetivo";
 
@@ -72,17 +74,9 @@ function itemVisivel(item: ItemMenu, usuario: Me) {
   return item.visivel?.(usuario) ?? true;
 }
 
-/** "Cap João da Silva" vira "CS": primeira e última palavra. */
-function iniciais(nome: string) {
-  const partes = nome.trim().split(/\s+/).filter(Boolean);
-  if (partes.length === 0) return "?";
-  const ultima = partes.length > 1 ? partes[partes.length - 1][0] : "";
-  return (partes[0][0] + ultima).toUpperCase();
-}
-
 /**
  * Círculo de perfil com o nome sempre à vista; o menu dele guarda o que é da conta.
- * A foto entra depois (AvatarImage); até lá, as iniciais.
+ * Sem foto, as iniciais.
  */
 function MenuPerfil({ usuario, onAbrir }: { usuario: Me; onAbrir: () => void }) {
   const logout = useLogout();
@@ -97,6 +91,7 @@ function MenuPerfil({ usuario, onAbrir }: { usuario: Me; onAbrir: () => void }) 
         aria-label={`Menu de ${usuario.nome}`}
       >
         <Avatar className="size-8 after:border-0">
+          {usuario.foto_url && <AvatarImage src={usuario.foto_url} alt="" />}
           <AvatarFallback className="bg-primary text-xs font-bold text-primary-foreground">
             {iniciais(usuario.nome)}
           </AvatarFallback>
@@ -122,6 +117,11 @@ function MenuPerfil({ usuario, onAbrir }: { usuario: Me; onAbrir: () => void }) 
             </Link>
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem asChild className="px-2 py-2">
+          <Link to="/perfil">
+            <Camera aria-hidden /> Minha foto
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem asChild className="px-2 py-2">
           <Link to="/trocar-senha">
             <KeyRound aria-hidden /> Alterar senha

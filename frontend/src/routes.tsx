@@ -24,6 +24,7 @@ import { Login } from "@/pages/login/Login";
 import { Mappas } from "@/pages/mappas/Mappas";
 import { MinhasAnotacoes } from "@/pages/minhas-anotacoes/MinhasAnotacoes";
 import { NaoEncontrada } from "@/pages/NaoEncontrada";
+import { Perfil } from "@/pages/perfil/Perfil";
 import { TrocarSenha } from "@/pages/trocar-senha/TrocarSenha";
 import { TvEfetivo } from "@/pages/tv/TvEfetivo";
 
@@ -42,6 +43,7 @@ export function Rotas() {
       >
         <Route index element={<Inicio />} />
         <Route path="trocar-senha" element={<TrocarSenha />} />
+        <Route path="perfil" element={<Perfil />} />
         <Route path="minhas-anotacoes" element={<MinhasAnotacoes />} />
         <Route path="mappas" element={<Mappas />} />
         <Route

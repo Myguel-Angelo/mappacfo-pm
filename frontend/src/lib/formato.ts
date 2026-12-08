@@ -62,3 +62,11 @@ export const ROTULO_TURNO: Record<"24h" | "1qtu" | "2qtu" | "sobreaviso" | "outr
   sobreaviso: "Sobreaviso",
   outro: "Outro",
 };
+
+/** "Cap João da Silva" vira "CS": primeira e última palavra. */
+export function iniciais(nome: string) {
+  const partes = nome.trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return "?";
+  const ultima = partes.length > 1 ? partes[partes.length - 1][0] : "";
+  return (partes[0][0] + ultima).toUpperCase();
+}
