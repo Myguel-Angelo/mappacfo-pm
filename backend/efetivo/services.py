@@ -336,9 +336,7 @@ def _chamada(dia: date, ausencias: list[AusenciaIn]) -> list[Linha]:
         motivo = motivos.get(a.motivo_id)
         if motivo is None:
             raise RegraViolada(f"Motivo inválido ou desativado para {cadete.nome_guerra}.")
-        local = " ".join(a.local.split())
-        if not local:
-            raise RegraViolada(f"Informe onde está o cadete {cadete.nome_guerra}.")
+        local = " ".join(a.local.split())  # vazio: sem localização
         if len(local) > 120:
             raise RegraViolada("O local pode ter até 120 caracteres.")
         if a.retorno is not None and a.retorno <= dia:

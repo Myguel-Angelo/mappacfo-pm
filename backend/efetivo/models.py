@@ -243,9 +243,10 @@ class Presenca(models.Model):
             models.UniqueConstraint(
                 fields=["controle", "cadete"], name="presenca_cadete_uma_vez_no_controle"
             ),
-            # Ausente tem motivo e local; presente não tem nada disso.
+            # Ausente tem motivo (o local é opcional: vazio = sem localização); presente não
+            # tem nada disso.
             models.CheckConstraint(
-                condition=Q(presente=False, motivo__isnull=False) & ~Q(local="")
+                condition=Q(presente=False, motivo__isnull=False)
                 | Q(presente=True, motivo__isnull=True, local="", retorno__isnull=True),
                 name="presenca_ausente_com_motivo",
             ),

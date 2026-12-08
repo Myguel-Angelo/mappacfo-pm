@@ -80,7 +80,6 @@ def test_presenca_uma_vez_por_controle_e_ausente_com_motivo_e_local():
     outro = UsuarioFactory(cadete=True)
     for dados in [
         {"presente": False},  # ausente sem motivo
-        {"presente": False, "motivo": motivo},  # ausente sem local
         {"presente": True, "motivo": motivo, "local": "UPA"},  # presente com motivo
     ]:
         with pytest.raises(IntegrityError), transaction.atomic():

@@ -24,7 +24,7 @@ export function detalheAusencia(a: {
   local: string;
   retorno: string | null;
 }) {
-  const partes = [a.motivo?.nome ?? "Ausente", a.local].filter(Boolean);
+  const partes = [a.motivo?.nome ?? "Ausente", a.local || "Sem localização"];
   partes.push(a.retorno ? `volta ${formatarData(a.retorno)}` : "sem previsão de retorno");
   return partes.join(" · ");
 }

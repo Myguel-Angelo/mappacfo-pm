@@ -119,7 +119,6 @@ function Chamada({
     const nome = porId.get(id)?.nome_guerra ?? "";
     const erros: string[] = [];
     if (!f.motivo_id) erros.push(`${nome}: escolha o motivo.`);
-    if (!f.local.trim()) erros.push(`${nome}: informe onde está.`);
     if (f.retorno && f.retorno < retornoMinimo) {
       erros.push(`${nome}: o retorno deve ser depois do dia da chamada.`);
     }
@@ -348,7 +347,7 @@ function Chamada({
                           </SelectNativo>
                         </label>
                         <label className="flex flex-col gap-1 text-xs">
-                          Onde está
+                          Onde está (vazio = sem localização)
                           <Input
                             value={f.local}
                             maxLength={120}
