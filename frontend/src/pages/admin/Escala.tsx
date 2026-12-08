@@ -1,55 +1,46 @@
-import { ChevronLeft, ChevronRight, FileUp, Plus, Repeat, Trash2 } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  FileUp,
+  Plus,
+  Repeat,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
-import {
-  useCadetesEfetivo,
-  useEditarEscala,
-  useEscalar,
-  useGestaoEscala,
-  useTirarDaEscala,
-} from "@/api/efetivo";
-import type { CadeteEfetivo, EscalaItem, Turno } from "@/api/tipos";
-import { SelectNativo, TabelaResponsiva, Titulo, type Coluna } from "@/components/anotacoes";
+import { useEditarEscala, useEscalar, useGestaoEscala, useTirarDaEscala } from "@/api/efetivo";
+import type { EscalaItem } from "@/api/tipos";
+import { TabelaResponsiva, Titulo, type Coluna } from "@/components/anotacoes";
 import { Carregando, ErroCarregar } from "@/components/estados";
-import { Campo, ErroFormulario } from "@/components/formulario";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { formatarDiaDaSemana, hojeIso, ROTULO_TURNO, somarDias } from "@/lib/formato";
+import { diaDeServicoHoje, diasDoPeriodo, tercaDaSemana } from "@/lib/escala";
+import { formatarData, formatarDiaDaSemana, ROTULO_TURNO, somarDias } from "@/lib/formato";
 import { DialogConfirmar } from "@/pages/admin/comum";
-
-// Funções que aparecem na escala da academia (o campo aceita qualquer outra).
-const FUNCOES = [
-  "AUX de Oficial",
-  "CAD de Dia",
-  "Cmt. da Guarda",
-  "Cb da Guarda",
-  "DAMS",
-  "Sentinela",
-  "Plantonista de Alojamento",
-  "Permanência",
-];
+import { AbasDosDias, FormularioLinha } from "@/pages/admin/escalaComum";
 
 type Editando = { tipo: "novo"; data: string } | { tipo: "trocar"; item: EscalaItem };
 
 export function Escala() {
-  const [inicio, setInicio] = useState(hojeIso);
+  const hoje = diaDeServicoHoje();
+  // A semana da escala vai de terça a segunda; o seletor deixa ver a partir de qualquer dia.
+  const [inicio, setInicio] = useState(() => tercaDaSemana(hoje));
+  const dias = diasDoPeriodo(inicio, 7);
+  const [diaAberto, setDiaAberto] = useState(() => (dias.includes(hoje) ? hoje : dias[0]));
   const consulta = useGestaoEscala(inicio);
   const [editando, setEditando] = useState<Editando | null>(null);
   const [tirando, setTirando] = useState<EscalaItem | null>(null);
   const tirar = useTirarDaEscala();
 
-  const dias = Array.from({ length: 7 }, (_, i) => somarDias(inicio, i));
+  function irPara(novoInicio: string) {
+    setInicio(novoInicio);
+    const novosDias = diasDoPeriodo(novoInicio, 7);
+    setDiaAberto(novosDias.includes(hoje) ? hoje : novosDias[0]);
+  }
 
   const colunas: Coluna<EscalaItem>[] = [
     { titulo: "Função", className: "md:w-48", celula: (e) => <strong>{e.funcao}</strong> },
@@ -102,55 +93,76 @@ export function Escala() {
         Escala de serviço
       </Titulo>
       <p className="mb-4 text-sm text-muted-foreground">
-        Os cadetes de serviço em cada dia. A semana vem do PDF da P/1; aqui ficam as trocas e as
-        correções. O controle direto do efetivo aparece para quem está escalado como CAD de Dia ou
+        A escala de cada dia, preenchida pela importação do PDF e ajustada aqui (trocas e
+        correções). O controle direto do efetivo aparece para quem está escalado como CAD de Dia ou
         AUX de Oficial.
       </p>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => setInicio(somarDias(inicio, -7))}>
-          <ChevronLeft aria-hidden /> Semana anterior
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => setInicio(hojeIso())}>
-          A partir de hoje
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => setInicio(somarDias(inicio, 7))}>
-          Próxima semana <ChevronRight aria-hidden />
-        </Button>
-        <label className="ml-auto flex items-center gap-2 text-sm">
-          Começar em
-          <Input
-            type="date"
-            className="w-40"
-            value={inicio}
-            onChange={(e) => e.target.value && setInicio(e.target.value)}
-          />
-        </label>
-      </div>
+      <section
+        aria-label="Semana"
+        className="mb-4 flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 md:flex-row md:items-center"
+      >
+        <div className="flex items-center gap-2 md:mr-auto">
+          <CalendarDays className="size-5 text-primary" aria-hidden />
+          <p className="font-bold">
+            {formatarData(inicio).slice(0, 5)} a {formatarData(somarDias(inicio, 6))}
+            <span className="ml-2 text-sm font-normal text-muted-foreground">terça a segunda</span>
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => irPara(somarDias(inicio, -7))}>
+            <ChevronLeft aria-hidden /> Anterior
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => irPara(tercaDaSemana(hoje))}>
+            Semana atual
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => irPara(somarDias(inicio, 7))}>
+            Próxima <ChevronRight aria-hidden />
+          </Button>
+          <label className="flex items-center gap-2 text-sm">
+            Ver a partir de
+            <Input
+              type="date"
+              className="w-40"
+              value={inicio}
+              onChange={(e) => e.target.value && irPara(e.target.value)}
+            />
+          </label>
+        </div>
+      </section>
 
       {consulta.isPending ? (
         <Carregando />
       ) : consulta.isError ? (
         <ErroCarregar erro={consulta.error} tentarDeNovo={() => void consulta.refetch()} />
       ) : (
-        <div className="flex flex-col gap-6">
-          {dias.map((dia) => {
+        <AbasDosDias
+          valor={diaAberto}
+          onChange={setDiaAberto}
+          hoje={hoje}
+          dias={dias.map((dia) => {
+            const quantidade = consulta.data.filter((e) => e.data === dia).length;
+            return { data: dia, quantidade, situacao: quantidade ? "ok" : "vazio" };
+          })}
+          conteudo={(dia) => {
             const itens = consulta.data.filter((e) => e.data === dia);
             return (
-              <section key={dia} aria-label={formatarDiaDaSemana(dia)}>
+              <>
                 <div className="mb-2 flex items-center gap-2">
-                  <h2 className="mr-auto font-bold capitalize">{formatarDiaDaSemana(dia)}</h2>
+                  <h2 className="mr-auto font-bold first-letter:uppercase">
+                    {formatarDiaDaSemana(dia)}
+                  </h2>
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="sucesso"
                     onClick={() => setEditando({ tipo: "novo", data: dia })}
                   >
                     <Plus aria-hidden /> Adicionar
                   </Button>
                 </div>
                 {itens.length === 0 ? (
-                  <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-                    Ninguém escalado.
+                  <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+                    Ninguém escalado neste dia. Importe o PDF da semana ou adicione à mão.
                   </p>
                 ) : (
                   <TabelaResponsiva
@@ -160,16 +172,16 @@ export function Escala() {
                     legenda={`Escala de ${formatarDiaDaSemana(dia)}`}
                   />
                 )}
-              </section>
+              </>
             );
-          })}
-        </div>
+          }}
+        />
       )}
 
       <Dialog open={editando !== null} onOpenChange={(valor) => !valor && setEditando(null)}>
         <DialogContent>
           {editando !== null && (
-            <FormularioEscala
+            <FormularioDaEscala
               key={editando.tipo === "novo" ? editando.data : editando.item.id}
               editando={editando}
               onClose={() => setEditando(null)}
@@ -210,125 +222,33 @@ export function Escala() {
   );
 }
 
-function SelectCadete({
-  cadetes,
-  ...props
-}: { cadetes: CadeteEfetivo[] } & React.ComponentProps<"select">) {
-  const turmas = [...new Set(cadetes.map((c) => c.turma.nome))];
-  return (
-    <SelectNativo {...props}>
-      <option value="">Escolha o cadete</option>
-      {turmas.map((turma) => (
-        <optgroup key={turma} label={turma}>
-          {cadetes
-            .filter((c) => c.turma.nome === turma)
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.numerica} · {c.nome_guerra}
-              </option>
-            ))}
-        </optgroup>
-      ))}
-    </SelectNativo>
-  );
-}
-
-function FormularioEscala({ editando, onClose }: { editando: Editando; onClose: () => void }) {
-  const cadetes = useCadetesEfetivo();
+function FormularioDaEscala({ editando, onClose }: { editando: Editando; onClose: () => void }) {
   const escalar = useEscalar();
   const editar = useEditarEscala();
   const item = editando.tipo === "trocar" ? editando.item : null;
-  const data = item?.data ?? (editando.tipo === "novo" ? editando.data : "");
-  const [cadeteId, setCadeteId] = useState(item ? String(item.cadete.id) : "");
-  const [funcao, setFuncao] = useState(item?.funcao ?? "");
-  const [turno, setTurno] = useState<Turno>(item?.turno ?? "24h");
   const mutacao = item ? editar : escalar;
-
-  function enviar(evento: React.FormEvent) {
-    evento.preventDefault();
-    const dados = { cadete_id: Number(cadeteId), funcao: funcao.trim(), turno };
-    const aoConcluir = {
-      onSuccess: () => {
-        toast.success(item ? "Escala alterada." : "Cadete escalado.");
-        onClose();
-      },
-    };
-    if (item) editar.mutate({ id: item.id, ...dados }, aoConcluir);
-    else escalar.mutate({ data, ...dados }, aoConcluir);
-  }
+  const aoConcluir = {
+    onSuccess: () => {
+      toast.success(item ? "Escala alterada." : "Cadete escalado.");
+      onClose();
+    },
+  };
 
   return (
-    <form onSubmit={enviar} className="flex flex-col gap-4">
-      <DialogHeader>
-        <DialogTitle>{item ? "Trocar serviço" : "Adicionar à escala"}</DialogTitle>
-        <DialogDescription className="capitalize">{formatarDiaDaSemana(data)}</DialogDescription>
-      </DialogHeader>
-      <Campo rotulo="Cadete">
-        {(props) =>
-          cadetes.isPending ? (
-            <Carregando linhas={1} />
-          ) : (
-            <SelectCadete
-              {...props}
-              cadetes={cadetes.data ?? []}
-              value={cadeteId}
-              onChange={(e) => setCadeteId(e.target.value)}
-              required
-            />
-          )
-        }
-      </Campo>
-      <Campo rotulo="Função">
-        {(props) => (
-          <>
-            <Input
-              {...props}
-              list="funcoes-escala"
-              value={funcao}
-              onChange={(e) => setFuncao(e.target.value)}
-              maxLength={60}
-              required
-            />
-            <datalist id="funcoes-escala">
-              {FUNCOES.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </datalist>
-          </>
-        )}
-      </Campo>
-      <Campo rotulo="Turno">
-        {(props) => (
-          <SelectNativo
-            {...props}
-            value={turno}
-            onChange={(e) => setTurno(e.target.value as Turno)}
-          >
-            {Object.entries(ROTULO_TURNO).map(([valor, rotulo]) => (
-              <option key={valor} value={valor}>
-                {rotulo}
-              </option>
-            ))}
-          </SelectNativo>
-        )}
-      </Campo>
-      <ErroFormulario erro={mutacao.error} />
-      <DialogFooter>
-        <DialogClose asChild>
-          <Button type="button" variant="outline">
-            Cancelar
-          </Button>
-        </DialogClose>
-        <Button
-          type="submit"
-          variant="sucesso"
-          disabled={mutacao.isPending || !cadeteId || !funcao.trim()}
-        >
-          {mutacao.isPending ? "Salvando…" : "Salvar"}
-        </Button>
-      </DialogFooter>
-    </form>
+    <FormularioLinha
+      titulo={item ? "Trocar serviço" : "Adicionar à escala"}
+      inicial={
+        item
+          ? { data: item.data, cadete_id: item.cadete.id, funcao: item.funcao, turno: item.turno }
+          : { data: editando.tipo === "novo" ? editando.data : "" }
+      }
+      pendente={mutacao.isPending}
+      erro={mutacao.error}
+      onSalvar={({ data, ...dados }) =>
+        item
+          ? editar.mutate({ id: item.id, ...dados }, aoConcluir)
+          : escalar.mutate({ data, ...dados }, aoConcluir)
+      }
+    />
   );
 }
