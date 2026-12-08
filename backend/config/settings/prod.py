@@ -24,6 +24,8 @@ SILENCED_SYSTEM_CHECKS = ["security.W021"]
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 CSRF_TRUSTED_ORIGINS = env.list("DJANGO_CSRF_TRUSTED_ORIGINS")
+# O endereço público (https://...) para o link do e-mail; sem SITE_URL vale a 1ª origem do CSRF.
+SITE_URL = env("SITE_URL", default=CSRF_TRUSTED_ORIGINS[0])
 
 # O REMOTE_ADDR é o IP do Traefik: o axes lê o IP real do X-Forwarded-For.
 AXES_CLIENT_IP_CALLABLE = "core.ip.ip_do_cliente"

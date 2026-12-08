@@ -8,8 +8,9 @@ from ninja.errors import HttpError
 from ninja.files import UploadedFile
 from ninja.utils import check_csrf
 
-from contas import foto
+from contas import foto, recuperacao
 from core.auth import sessao_troca_pendente
+from core.ip import ip_confiavel
 from core.schemas import ErroOut
 
 router = Router(tags=["auth"])
@@ -47,6 +48,22 @@ class CsrfOut(Schema):
 class LoginIn(Schema):
     login: str = Field(max_length=80)  # nome de guerra; cadetes com "CAD " na frente
     senha: str
+
+
+class EsqueciSenhaIn(Schema):
+    login: str = Field(max_length=80)  # como no login: cadetes com "CAD " na frente
+    email: str = Field(max_length=254)
+
+
+class RedefinirSenhaIn(Schema):
+    uid: str = Field(max_length=40)
+    token: str = Field(max_length=80)
+    nova_senha: str = Field(max_length=128)
+    confirmacao: str = Field(max_length=128)
+
+
+class MensagemOut(Schema):
+    detail: str
 
 
 class TrocaSenhaIn(Schema):
@@ -157,3 +174,57 @@ def enviar_foto(request, arquivo: File[UploadedFile]):
 def remover_foto(request):
     foto.remover_foto(request.user)
     return dados_me(request.user)
+
+
+def _exigir_csrf(request):
+    # Rotas sem sessão são csrf_exempt no Ninja; o token é conferido aqui, como no login.
+    if check_csrf(request):
+        raise HttpError(403, "Falha na verificação CSRF.")
+
+
+@router.post(
+    "/esqueci-senha",
+    auth=None,
+    response={200: MensagemOut, 400: ErroOut, 429: ErroOut, 503: ErroOut},
+)
+def esqueci_senha(request, dados: EsqueciSenhaIn):
+    _exigir_csrf(request)
+    try:
+        recuperacao.solicitar(dados.login, dados.email, ip_confiavel(request))
+    except recuperacao.LimiteExcedido:
+        return Status(
+            429,
+            {
+                "detail": "Muitos pedidos em pouco tempo. Aguarde um pouco e tente de novo, "
+                "ou procure o administrador.",
+                "codigo": "muitos_pedidos",
+            },
+        )
+    except recuperacao.EnvioFalhou:
+        return Status(
+            503,
+            {
+                "detail": "Não foi possível enviar o e-mail agora. Tente mais tarde ou "
+                "procure o administrador.",
+                "codigo": "envio_falhou",
+            },
+        )
+    return Status(200, {"detail": "Enviamos um link para o seu e-mail. Ele vale por 1 hora."})
+
+
+@router.post("/redefinir-senha", auth=None, response={200: MensagemOut, 400: ErroOut, 429: ErroOut})
+def redefinir_senha(request, dados: RedefinirSenhaIn):
+    _exigir_csrf(request)
+    try:
+        recuperacao.redefinir(
+            dados.uid, dados.token, dados.nova_senha, dados.confirmacao, ip_confiavel(request)
+        )
+    except recuperacao.LimiteExcedido:
+        return Status(
+            429,
+            {
+                "detail": "Muitas tentativas. Aguarde um pouco e tente de novo.",
+                "codigo": "muitos_pedidos",
+            },
+        )
+    return Status(200, {"detail": "Senha alterada. Entre com a senha nova."})

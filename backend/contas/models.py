@@ -137,3 +137,26 @@ class Usuario(AbstractUser):
 
     def get_short_name(self):
         return self.nome.split(" ")[0] if self.nome else self.numerica
+
+
+class TentativaRecuperacao(models.Model):
+    """Cada pedido de "esqueci a senha" e de redefinição, para limitar abuso (por IP e por
+    conta) em todos os workers. Sem histórico e sem dados além do necessário; as linhas com
+    mais de um dia são apagadas a cada pedido (contas/recuperacao.py)."""
+
+    SOLICITAR = "solicitar"
+    REDEFINIR = "redefinir"
+
+    tipo = models.CharField(max_length=10)
+    chave = models.CharField(max_length=40, blank=True)  # nome de guerra normalizado
+    ip = models.GenericIPAddressField(null=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["tipo", "ip", "criado_em"]),
+            models.Index(fields=["tipo", "chave", "criado_em"]),
+        ]
+
+    def __str__(self):
+        return f"{self.tipo} {self.chave} {self.criado_em:%d/%m %H:%M}"

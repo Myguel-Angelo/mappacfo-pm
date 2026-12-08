@@ -1,6 +1,9 @@
 from .base import *  # noqa: F403
 from .base import env
 
+# Sem SMTP no desenvolvimento: o e-mail sai no log do container (docker compose logs api).
+EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
+
 DEBUG = env.bool("DJANGO_DEBUG", default=True)
 
 # O navegador fala com o Vite (localhost:5173), que repassa /api ao Django.
