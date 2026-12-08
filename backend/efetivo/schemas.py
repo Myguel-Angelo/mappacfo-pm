@@ -172,6 +172,7 @@ class PainelTvCriadoOut(Schema):
 
 
 class LinhaCadeteOut(Schema):
+    id: int
     numerica: str
     nome_guerra: str
     turma: str
@@ -185,8 +186,10 @@ class LinhaEscalaOut(Schema):
     nome: str | None = None  # como está na escala
     turno: Turno | None = None
     texto: str
+    origem: Literal["pdf", "manual"] = "pdf"
+    editada: bool = False
     cadete: LinhaCadeteOut | None  # com quem casou no cadastro
-    acao: Literal["ok", "aviso", "erro"]
+    acao: Literal["ok", "aviso", "erro", "removida"]
     erros: list[str]
     avisos: list[str]
 
@@ -195,6 +198,12 @@ class TotaisEscalaOut(Schema):
     ok: int
     aviso: int
     erro: int
+    removida: int
+
+
+class DiaEscalaOut(TotaisEscalaOut):
+    data: date
+    avisos: list[str]  # o que falta no dia inteiro (ninguém para o controle direto, etc.)
 
 
 class ImportacaoEscalaOut(Schema):
@@ -205,6 +214,7 @@ class ImportacaoEscalaOut(Schema):
     expira_em: datetime
     linhas: list[LinhaEscalaOut]
     totais: TotaisEscalaOut
+    dias: list[DiaEscalaOut]
     existentes: int  # linhas de escala já gravadas no período (serão substituídas)
 
 
@@ -212,3 +222,20 @@ class ResultadoImportacaoEscalaOut(Schema):
     gravadas: int
     ignoradas: int
     substituidas: int
+
+
+class LinhaEditarIn(Schema):
+    """Correção de uma linha da prévia. Só os campos enviados mudam."""
+
+    cadete_id: int | None = None
+    funcao: str | None = Field(default=None, max_length=60)
+    turno: Turno | None = None
+    data: date | None = None
+    removida: bool | None = None
+
+
+class LinhaIncluirIn(Schema):
+    data: date
+    cadete_id: int
+    funcao: str = Field(min_length=1, max_length=60)
+    turno: Turno = Turno.VINTE_QUATRO

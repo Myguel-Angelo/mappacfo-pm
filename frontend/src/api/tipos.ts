@@ -38,6 +38,7 @@ export type PainelTvCriado = S["PainelTvCriadoOut"];
 export type TvEfetivo = S["TvEfetivoOut"];
 export type ImportacaoEscala = S["ImportacaoEscalaOut"];
 export type LinhaEscala = S["LinhaEscalaOut"];
+export type DiaEscala = S["DiaEscalaOut"];
 export type ResultadoImportacaoEscala = S["ResultadoImportacaoEscalaOut"];
 
 export type TipoAnotacao = S["TipoAnotacao"];

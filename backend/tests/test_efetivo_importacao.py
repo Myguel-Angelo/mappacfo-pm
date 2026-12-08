@@ -141,7 +141,7 @@ def test_previa_casa_pela_numerica(api, admin, cadetes):
     assert resp.status_code == 201, resp.json()
     previa = resp.json()
     assert (previa["data_inicio"], previa["data_fim"]) == ("2026-08-25", "2026-08-31")
-    assert previa["totais"] == {"ok": 5, "aviso": 3, "erro": 1}
+    assert previa["totais"] == {"ok": 5, "aviso": 3, "erro": 1, "removida": 0}
 
     por_linha = {(linha["data"], linha["numerica"]): linha for linha in previa["linhas"]}
     galgani = por_linha[("2026-08-25", "22/25")]
@@ -216,8 +216,9 @@ def test_confirmar_so_uma_vez_e_so_quem_fez(api, admin, cadetes):
 
 def test_previa_expirada(api, admin, cadetes):
     previa = enviar(api, gerar_pdf(ESCALA)).json()
+    uma_hora_atras = timezone.now() - timedelta(hours=1)
     ImportacaoEscala.objects.filter(pk=previa["id"]).update(
-        criada_em=timezone.now() - timedelta(hours=1)
+        criada_em=uma_hora_atras, atualizada_em=uma_hora_atras
     )
     resp = api.post(f"efetivo/gestao/importacoes/{previa['id']}/confirmar")
     assert resp.status_code == 400
@@ -231,3 +232,140 @@ def test_sem_nenhuma_linha_valida_nada_muda(api, admin):
     resp = api.post(f"efetivo/gestao/importacoes/{previa['id']}/confirmar")
     assert resp.status_code == 400
     assert Escala.objects.filter(pk=manual.pk).exists()
+
+
+# Correções na prévia
+
+
+def _linha(previa, data, numerica):
+    return next(x for x in previa["linhas"] if x["data"] == data and x["numerica"] == numerica)
+
+
+def editar(api, previa, numero, **dados):
+    return api.patch(f"efetivo/gestao/importacoes/{previa['id']}/linhas/{numero}", dados)
+
+
+def test_escolher_o_cadete_de_quem_nao_tem_cadastro(api, admin, cadetes):
+    thais = UsuarioFactory(cadete=True, turma=TurmaFactory(nome="CFO 3"), nome_guerra="Thais")
+    previa = enviar(api, gerar_pdf(ESCALA)).json()
+    linha = _linha(previa, "2026-08-25", "40/23")
+    assert linha["acao"] == "erro"
+
+    resp = editar(api, previa, linha["linha"], cadete_id=thais.pk)
+    assert resp.status_code == 200, resp.json()
+    corrigida = _linha(resp.json(), "2026-08-25", "40/23")
+    assert (corrigida["acao"], corrigida["editada"], corrigida["cadete"]["id"]) == (
+        "ok",
+        True,
+        thais.pk,
+    )
+
+    api.post(f"efetivo/gestao/importacoes/{previa['id']}/confirmar")
+    assert Escala.objects.filter(data=date(2026, 8, 25), cadete=thais).exists()
+
+
+def test_tirar_e_devolver_uma_linha(api, admin, cadetes):
+    previa = enviar(api, gerar_pdf(ESCALA)).json()
+    linha = _linha(previa, "2026-08-25", "34/25")
+    tirada = editar(api, previa, linha["linha"], removida=True).json()
+    assert _linha(tirada, "2026-08-25", "34/25")["acao"] == "removida"
+    assert tirada["totais"]["removida"] == 1
+
+    api.post(f"efetivo/gestao/importacoes/{previa['id']}/confirmar")
+    assert not Escala.objects.filter(cadete=cadetes["henrique"], data=date(2026, 8, 25)).exists()
+
+
+def test_corrigir_funcao_turno_e_dia(api, admin, cadetes):
+    previa = enviar(api, gerar_pdf(ESCALA)).json()
+    linha = _linha(previa, "2026-08-25", "22/25")
+    resp = editar(
+        api, previa, linha["linha"], funcao="Plantonista", turno="1qtu", data="2026-08-26"
+    )
+    nova = next(x for x in resp.json()["linhas"] if x["linha"] == linha["linha"])
+    assert (nova["data"], nova["funcao"], nova["turno"]) == ("2026-08-26", "Plantonista", "1qtu")
+
+    fora = editar(api, previa, linha["linha"], data="2026-09-30")
+    assert fora.status_code == 400
+
+
+def test_incluir_linha_que_faltou_no_pdf(api, admin, cadetes):
+    previa = enviar(api, gerar_pdf(ESCALA)).json()
+    dia_26 = next(d for d in previa["dias"] if d["data"] == "2026-08-26")
+    assert dia_26["avisos"] == ["Ninguém escalado neste dia."]
+
+    resp = api.post(
+        f"efetivo/gestao/importacoes/{previa['id']}/linhas",
+        {"data": "2026-08-26", "cadete_id": cadetes["henrique"].pk, "funcao": "Sentinela"},
+    )
+    assert resp.status_code == 201, resp.json()
+    dia_26 = next(d for d in resp.json()["dias"] if d["data"] == "2026-08-26")
+    # Agora tem gente, mas ninguém que faça o controle direto.
+    assert "controle direto" in dia_26["avisos"][0]
+    incluida = resp.json()["linhas"][-1]
+    assert (incluida["origem"], incluida["acao"]) == ("manual", "ok")
+
+
+def test_avisa_o_dia_sem_controle_direto(api, admin, cadetes):
+    previa = enviar(api, gerar_pdf(ESCALA)).json()
+    dia_28 = next(d for d in previa["dias"] if d["data"] == "2026-08-28")
+    assert dia_28["avisos"] == []  # AUX de Oficial (Jaiane) faz o direto
+    jaiane = _linha(previa, "2026-08-28", "31/23b")
+    resp = editar(api, previa, jaiane["linha"], removida=True).json()
+    dia_28 = next(d for d in resp["dias"] if d["data"] == "2026-08-28")
+    assert "controle direto" in dia_28["avisos"][0]
+
+
+def test_avisa_cadete_escalado_que_esta_fora(api, admin, cadetes):
+    cad = UsuarioFactory(cadete=True, perms=[services.PERM_CONTROLAR])
+    EscalaFactory(data=services.dia_de_servico(), cadete=cad, funcao="CAD de Dia")
+    from efetivo.models import MotivoAusencia
+
+    motivo = MotivoAusencia.objects.get(nome="UPA")
+    services.registrar_controle(
+        cad, "direto", [services.AusenciaIn(cadetes["galgani"].pk, motivo.pk, "UPA")]
+    )
+    previa = enviar(api, gerar_pdf(ESCALA)).json()
+    galgani = _linha(previa, "2026-08-25", "22/25")
+    assert galgani["acao"] == "aviso"
+    assert "fora da unidade" in galgani["avisos"][0]
+
+
+def test_linha_ilegivel_corrigida_na_mao(api, admin, cadetes):
+    escala = [*ESCALA[:4], "5. Sentinela Cad PM ilegível sem numérica", *ESCALA[4:]]
+    previa = enviar(api, gerar_pdf(escala)).json()
+    ilegivel = next(x for x in previa["linhas"] if x["numerica"] is None)
+    assert ilegivel["acao"] == "erro"
+
+    resp = editar(
+        api,
+        previa,
+        ilegivel["linha"],
+        cadete_id=cadetes["henrique"].pk,
+        funcao="Sentinela",
+        turno="2qtu",
+    )
+    corrigida = next(x for x in resp.json()["linhas"] if x["linha"] == ilegivel["linha"])
+    assert corrigida["acao"] == "ok"
+
+
+def test_editar_renova_a_validade(api, admin, cadetes):
+    previa = enviar(api, gerar_pdf(ESCALA)).json()
+    vinte_cinco_min = timezone.now() - timedelta(minutes=25)
+    ImportacaoEscala.objects.filter(pk=previa["id"]).update(
+        criada_em=vinte_cinco_min, atualizada_em=vinte_cinco_min
+    )
+    linha = _linha(previa, "2026-08-25", "34/25")
+    resp = editar(api, previa, linha["linha"], turno="24h")
+    assert resp.status_code == 200
+    assert ImportacaoEscala.objects.get(pk=previa["id"]).expira_em > timezone.now() + timedelta(
+        minutes=29
+    )
+
+
+def test_previa_confirmada_nao_se_edita(api, admin, cadetes):
+    previa = enviar(api, gerar_pdf(ESCALA)).json()
+    api.post(f"efetivo/gestao/importacoes/{previa['id']}/confirmar")
+    linha = _linha(previa, "2026-08-25", "34/25")
+    resp = editar(api, previa, linha["linha"], removida=True)
+    assert resp.status_code == 400
+    assert "já foi confirmada" in resp.json()["detail"]

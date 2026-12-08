@@ -973,6 +973,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/efetivo/gestao/importacoes/{importacao_id}/linhas/{numero}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Gestao Editar Linha */
+        patch: operations["efetivo_api_gestao_editar_linha"];
+        trace?: never;
+    };
+    "/api/efetivo/gestao/importacoes/{importacao_id}/linhas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gestao Incluir Linha */
+        post: operations["efetivo_api_gestao_incluir_linha"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tv/{chave}/efetivo": {
         parameters: {
             query?: never;
@@ -1910,6 +1944,24 @@ export interface components {
             /** Nome */
             nome: string;
         };
+        /** DiaEscalaOut */
+        DiaEscalaOut: {
+            /** Ok */
+            ok: number;
+            /** Aviso */
+            aviso: number;
+            /** Erro */
+            erro: number;
+            /** Removida */
+            removida: number;
+            /**
+             * Data
+             * Format: date
+             */
+            data: string;
+            /** Avisos */
+            avisos: string[];
+        };
         /** ImportacaoEscalaOut */
         ImportacaoEscalaOut: {
             /**
@@ -1937,11 +1989,15 @@ export interface components {
             /** Linhas */
             linhas: components["schemas"]["LinhaEscalaOut"][];
             totais: components["schemas"]["TotaisEscalaOut"];
+            /** Dias */
+            dias: components["schemas"]["DiaEscalaOut"][];
             /** Existentes */
             existentes: number;
         };
         /** LinhaCadeteOut */
         LinhaCadeteOut: {
+            /** Id */
+            id: number;
             /** Numerica */
             numerica: string;
             /** Nome Guerra */
@@ -1964,12 +2020,23 @@ export interface components {
             turno?: components["schemas"]["Turno"] | null;
             /** Texto */
             texto: string;
+            /**
+             * Origem
+             * @default pdf
+             * @enum {string}
+             */
+            origem: "pdf" | "manual";
+            /**
+             * Editada
+             * @default false
+             */
+            editada: boolean;
             cadete: components["schemas"]["LinhaCadeteOut"] | null;
             /**
              * Acao
              * @enum {string}
              */
-            acao: "ok" | "aviso" | "erro";
+            acao: "ok" | "aviso" | "erro" | "removida";
             /** Erros */
             erros: string[];
             /** Avisos */
@@ -1983,6 +2050,8 @@ export interface components {
             aviso: number;
             /** Erro */
             erro: number;
+            /** Removida */
+            removida: number;
         };
         /** ResultadoImportacaoEscalaOut */
         ResultadoImportacaoEscalaOut: {
@@ -1992,6 +2061,35 @@ export interface components {
             ignoradas: number;
             /** Substituidas */
             substituidas: number;
+        };
+        /**
+         * LinhaEditarIn
+         * @description Correção de uma linha da prévia. Só os campos enviados mudam.
+         */
+        LinhaEditarIn: {
+            /** Cadete Id */
+            cadete_id?: number | null;
+            /** Funcao */
+            funcao?: string | null;
+            turno?: components["schemas"]["Turno"] | null;
+            /** Data */
+            data?: string | null;
+            /** Removida */
+            removida?: boolean | null;
+        };
+        /** LinhaIncluirIn */
+        LinhaIncluirIn: {
+            /**
+             * Data
+             * Format: date
+             */
+            data: string;
+            /** Cadete Id */
+            cadete_id: number;
+            /** Funcao */
+            funcao: string;
+            /** @default 24h */
+            turno: components["schemas"]["Turno"];
         };
         /** TvAusenteOut */
         TvAusenteOut: {
@@ -4720,6 +4818,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResultadoImportacaoEscalaOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_gestao_editar_linha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                importacao_id: string;
+                numero: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinhaEditarIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportacaoEscalaOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_gestao_incluir_linha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                importacao_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinhaIncluirIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportacaoEscalaOut"];
                 };
             };
             /** @description Bad Request */

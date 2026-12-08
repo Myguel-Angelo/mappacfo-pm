@@ -12,8 +12,9 @@ da escala nem sempre é o do cadastro ("Galgani" na escala é "Alana" no sistema
 import io
 import re
 import unicodedata
-from datetime import date
+from datetime import date, timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection, transaction
 from django.utils import timezone
@@ -22,6 +23,7 @@ from contas import nome_guerra as ng
 from contas import numerica as num
 from core.erros import RegraViolada
 from core.permissoes import exigir
+from efetivo import services
 from efetivo.models import Escala, ImportacaoEscala, Turno
 from efetivo.services import PERM_GERENCIAR
 
@@ -31,7 +33,7 @@ TAMANHO_MAXIMO = 5 * 1024 * 1024  # 5 MB (a escala de agosto tem 466 KB)
 PAGINAS_MAXIMAS = 30
 _TRAVA_IMPORTACAO = 6_000_004
 
-OK, AVISO, ERRO = "ok", "aviso", "erro"
+OK, AVISO, ERRO, REMOVIDA = "ok", "aviso", "erro", "removida"
 
 MESES = {
     "JANEIRO": 1,
@@ -115,8 +117,8 @@ def _data(dia: int, mes: int, ano: int) -> date | None:
 
 def ler_pdf(conteudo: bytes) -> dict:
     """{"data_inicio", "data_fim", "linhas": [{"linha", "data", "funcao", "numerica", "nome",
-    "id_funcional", "turno", "texto"}]}. Linha "Cad PM" que não se consegue ler vem com
-    "erros"."""
+    "id_funcional", "turno", "texto", "origem", "erro_leitura"}]}. Linha "Cad PM" que não se
+    consegue ler vem com "erro_leitura" e os campos vazios."""
     texto = _texto_do_pdf(conteudo)
 
     periodo = next((p for p in map(_PERIODO.search, texto) if p), None)
@@ -142,11 +144,16 @@ def ler_pdf(conteudo: bytes) -> dict:
         if not re.search(r"CAD\.?\s*PM", _sem_acento(bruta)):
             continue
 
-        base = {"linha": len(linhas) + 1, "data": dia.isoformat() if dia else None}
-        base["texto"] = " ".join(bruta.split())
+        base = {
+            "linha": len(linhas) + 1,
+            "data": dia.isoformat() if dia else None,
+            "texto": " ".join(bruta.split()),
+            "origem": "pdf",
+        }
         achou = _CADETE.match(bruta.strip())
         if achou is None:
-            linhas.append({**base, "erros": ["Não consegui ler esta linha."]})
+            vazia = dict.fromkeys(["funcao", "numerica", "nome", "id_funcional", "turno"])
+            linhas.append({**base, **vazia, "erro_leitura": "Não consegui ler esta linha."})
             continue
         linhas.append(
             {
@@ -156,7 +163,7 @@ def ler_pdf(conteudo: bytes) -> dict:
                 "nome": " ".join(achou.group("nome").split()),
                 "id_funcional": achou.group("id"),
                 "turno": _turno(achou.group("resto")),
-                "erros": [],
+                "erro_leitura": None,
             }
         )
     if not linhas:
@@ -184,25 +191,54 @@ def _nome_confere(nome_escala: str, cadete) -> bool:
 
 
 def analisar(linhas: list[dict], inicio: date, fim: date) -> list[dict]:
-    """Decide o que cada linha faz. Não grava nada."""
+    """Decide o que cada linha faz. Não grava nada.
+
+    Uma linha guarda o que veio do PDF (data, funcao, numerica, nome, turno, erro_leitura) e o
+    que foi corrigido na prévia (cadete_escolhido_id, removida, editada). O resultado
+    (cadete_id, cadete, erros, avisos, acao) é recalculado a cada análise.
+    """
     cadetes = list(Usuario.objects.cadetes().filter(turma__ativa=True).select_related("turma"))
+    por_id = {c.pk: c for c in cadetes}
     por_chave = {num.chave(c.numerica): c for c in cadetes}
     por_base: dict[str, list] = {}
     for c in cadetes:
         por_base.setdefault(_base(num.chave(c.numerica)), []).append(c)
+    fora = {a.cadete_id: a for a in services.ausencias_vigentes()}
 
     vistos: dict[tuple, int] = {}
     resultado = []
     for linha in linhas:
-        erros = list(linha.get("erros") or [])
+        erros: list[str] = []
         avisos: list[str] = []
         cadete = None
-        if not erros:
-            if linha["data"] is None:
-                erros.append("Linha antes do primeiro cabeçalho de dia.")
-            elif not inicio.isoformat() <= linha["data"] <= fim.isoformat():
-                erros.append("Dia fora do período do título.")
+        if linha.get("removida"):
+            resultado.append(
+                {
+                    **linha,
+                    "cadete_id": None,
+                    "cadete": _resumo_cadete(None),
+                    "erros": [],
+                    "avisos": [],
+                    "acao": REMOVIDA,
+                }
+            )
+            continue
 
+        if linha.get("erro_leitura"):
+            erros.append(f"{linha['erro_leitura']} Escolha o cadete, a função e o turno.")
+        if linha.get("data") is None:
+            erros.append("Sem dia: escolha o dia.")
+        elif not inicio.isoformat() <= linha["data"] <= fim.isoformat():
+            erros.append("Dia fora do período da escala.")
+        if not (linha.get("funcao") or "").strip() and not linha.get("erro_leitura"):
+            erros.append("Sem função: informe a função.")
+
+        escolhido = linha.get("cadete_escolhido_id")
+        if escolhido is not None:
+            cadete = por_id.get(escolhido)
+            if cadete is None:
+                erros.append("O cadete escolhido não é mais um cadete ativo.")
+        elif linha.get("numerica"):
             chave = num.chave(linha["numerica"])
             cadete = por_chave.get(chave)
             if cadete is None:
@@ -213,34 +249,38 @@ def analisar(linhas: list[dict], inicio: date, fim: date) -> list[dict]:
                         f"Numérica {linha['numerica']} na escala, {cadete.numerica} no cadastro."
                     )
             if cadete is None:
-                erros.append(f"Cadete {linha['numerica']} não cadastrado (ou desativado).")
+                erros.append(
+                    f"Cadete {linha['numerica']} não cadastrado (ou desativado): "
+                    "escolha o cadete certo ou tire a linha."
+                )
+            elif not _nome_confere(linha.get("nome") or "", cadete):
+                avisos.append(
+                    f'Nome diferente: "{linha["nome"]}" na escala, '
+                    f'"{cadete.nome_guerra}" ({cadete.nome}) no cadastro.'
+                )
+
+        if linha.get("turno") == Turno.OUTRO:
+            avisos.append("Turno não reconhecido: escolha o turno.")
+        if cadete is not None and linha.get("data"):
+            ausencia = fora.get(cadete.pk)
+            if ausencia and (
+                ausencia.retorno is None or ausencia.retorno.isoformat() > linha["data"]
+            ):
+                avisos.append(
+                    f"{cadete.nome_guerra} está fora da unidade neste dia "
+                    f"({ausencia.motivo.nome}): confira a troca."
+                )
+            chave_dia = (linha["data"], cadete.pk)
+            if chave_dia in vistos:
+                erros.append(f"Cadete repetido no mesmo dia (também na linha {vistos[chave_dia]}).")
             else:
-                if not _nome_confere(linha["nome"], cadete):
-                    avisos.append(
-                        f'Nome diferente: "{linha["nome"]}" na escala, '
-                        f'"{cadete.nome_guerra}" ({cadete.nome}) no cadastro.'
-                    )
-                chave_dia = (linha["data"], cadete.pk)
-                if chave_dia in vistos:
-                    erros.append(
-                        f"Cadete repetido no mesmo dia (também na linha {vistos[chave_dia]})."
-                    )
-                else:
-                    vistos[chave_dia] = linha["linha"]
+                vistos[chave_dia] = linha["linha"]
 
         resultado.append(
             {
                 **linha,
                 "cadete_id": cadete.pk if cadete and not erros else None,
-                "cadete": (
-                    {
-                        "numerica": cadete.numerica,
-                        "nome_guerra": cadete.nome_guerra,
-                        "turma": cadete.turma.nome,
-                    }
-                    if cadete
-                    else None
-                ),
+                "cadete": _resumo_cadete(cadete),
                 "erros": erros,
                 "avisos": avisos,
                 "acao": ERRO if erros else AVISO if avisos else OK,
@@ -249,8 +289,38 @@ def analisar(linhas: list[dict], inicio: date, fim: date) -> list[dict]:
     return resultado
 
 
+def _resumo_cadete(cadete) -> dict | None:
+    if cadete is None:
+        return None
+    return {
+        "id": cadete.pk,
+        "numerica": cadete.numerica,
+        "nome_guerra": cadete.nome_guerra,
+        "turma": cadete.turma.nome,
+    }
+
+
+def dias(linhas: list[dict], inicio: date, fim: date) -> list[dict]:
+    """Resumo de cada dia do período, com o que falta no dia inteiro (não numa linha só)."""
+    resultado = []
+    dia = inicio
+    while dia <= fim:
+        do_dia = [x for x in linhas if x.get("data") == dia.isoformat()]
+        contagem = totais(do_dia)
+        validas = [x for x in do_dia if x["acao"] in (OK, AVISO)]
+        avisos = []
+        if not validas:
+            avisos.append("Ninguém escalado neste dia.")
+        elif not any(services.funcao_faz_controle_direto(x["funcao"]) for x in validas):
+            funcoes = " ou ".join(settings.EFETIVO_FUNCOES_CONTROLE_DIRETO)
+            avisos.append(f"Ninguém para o controle direto do efetivo ({funcoes}).")
+        resultado.append({"data": dia, **contagem, "avisos": avisos})
+        dia += timedelta(days=1)
+    return resultado
+
+
 def totais(linhas: list[dict]) -> dict:
-    contagem = {OK: 0, AVISO: 0, ERRO: 0}
+    contagem = {OK: 0, AVISO: 0, ERRO: 0, REMOVIDA: 0}
     for linha in linhas:
         contagem[linha["acao"]] += 1
     return contagem
@@ -278,13 +348,8 @@ def criar_previa(admin, nome_arquivo: str, conteudo: bytes) -> ImportacaoEscala:
     )
 
 
-_CAMPOS_LIDOS = ["linha", "data", "funcao", "numerica", "nome", "id_funcional", "turno", "texto"]
-
-
-@transaction.atomic
-def confirmar(admin, importacao) -> dict:
-    """Substitui a escala dos dias do período pelas linhas sem erro. As linhas com erro (um
-    cadete sem cadastro, por exemplo) ficam de fora sem travar a semana inteira."""
+def _previa_aberta(admin, importacao) -> ImportacaoEscala:
+    """Relê a prévia travada e confere que ainda pode ser mexida por este administrador."""
     exigir(admin, PERM_GERENCIAR)
     importacao = ImportacaoEscala.objects.select_for_update().get(pk=importacao.pk)
     if importacao.criada_por_id != admin.pk:
@@ -292,20 +357,97 @@ def confirmar(admin, importacao) -> dict:
     if importacao.confirmada_em is not None:
         raise RegraViolada("Esta importação já foi confirmada.")
     if importacao.expirada:
-        raise RegraViolada("A prévia expirou (30 minutos). Envie o PDF de novo.")
+        raise RegraViolada("A prévia expirou (30 minutos sem mexer). Envie o PDF de novo.")
+    return importacao
 
+
+def _reanalisar_e_salvar(importacao) -> ImportacaoEscala:
+    importacao.linhas = analisar(importacao.linhas, importacao.data_inicio, importacao.data_fim)
+    importacao.save(update_fields=["linhas", "atualizada_em"])  # renova a validade
+    return importacao
+
+
+def _validar_edicao(importacao, *, data=None, cadete_id=None, funcao=None, turno=None):
+    if data is not None and not importacao.data_inicio <= data <= importacao.data_fim:
+        raise RegraViolada("O dia precisa estar dentro do período da escala.")
+    if (
+        cadete_id is not None
+        and not Usuario.objects.cadetes().filter(pk=cadete_id, turma__ativa=True).exists()
+    ):
+        raise RegraViolada("Escolha um cadete ativo.")
+    if funcao is not None and not 0 < len(" ".join(funcao.split())) <= 60:
+        raise RegraViolada("A função precisa ter de 1 a 60 caracteres.")
+    if turno is not None and turno not in Turno.values:
+        raise RegraViolada("Turno inválido.")
+
+
+@transaction.atomic
+def editar_linha(admin, importacao, numero: int, **campos) -> ImportacaoEscala:
+    """Corrige uma linha da prévia: cadete_id, funcao, turno, data e removida (tirar ou
+    devolver). Só os campos informados mudam."""
+    importacao = _previa_aberta(admin, importacao)
+    linha = next((x for x in importacao.linhas if x["linha"] == numero), None)
+    if linha is None:
+        raise RegraViolada("Esta linha não existe na prévia.")
+    _validar_edicao(
+        importacao,
+        data=campos.get("data"),
+        cadete_id=campos.get("cadete_id"),
+        funcao=campos.get("funcao"),
+        turno=campos.get("turno"),
+    )
+    if "cadete_id" in campos and campos["cadete_id"] is not None:
+        linha["cadete_escolhido_id"] = campos["cadete_id"]
+    if campos.get("funcao") is not None:
+        linha["funcao"] = " ".join(campos["funcao"].split())
+    if campos.get("turno") is not None:
+        linha["turno"] = campos["turno"]
+    if campos.get("data") is not None:
+        linha["data"] = campos["data"].isoformat()
+    if campos.get("removida") is not None:
+        linha["removida"] = campos["removida"]
+    # Linha ilegível que ganhou cadete e função deixa de ser erro de leitura.
+    if linha.get("erro_leitura") and linha.get("cadete_escolhido_id") and linha.get("funcao"):
+        linha["erro_leitura"] = None
+        linha["turno"] = linha.get("turno") or Turno.VINTE_QUATRO
+    linha["editada"] = True
+    return _reanalisar_e_salvar(importacao)
+
+
+@transaction.atomic
+def incluir_linha(admin, importacao, *, data, cadete_id, funcao, turno) -> ImportacaoEscala:
+    """Linha que não estava no PDF (um dia sem CAD de Dia, por exemplo)."""
+    importacao = _previa_aberta(admin, importacao)
+    _validar_edicao(importacao, data=data, cadete_id=cadete_id, funcao=funcao, turno=turno)
+    importacao.linhas.append(
+        {
+            "linha": max((x["linha"] for x in importacao.linhas), default=0) + 1,
+            "data": data.isoformat(),
+            "funcao": " ".join(funcao.split()),
+            "numerica": None,
+            "nome": None,
+            "id_funcional": None,
+            "turno": turno,
+            "texto": "Incluída na prévia",
+            "origem": "manual",
+            "erro_leitura": None,
+            "cadete_escolhido_id": cadete_id,
+            "editada": True,
+        }
+    )
+    return _reanalisar_e_salvar(importacao)
+
+
+@transaction.atomic
+def confirmar(admin, importacao) -> dict:
+    """Preenche a escala do período com as linhas sem erro, já com as correções da prévia, e
+    substitui o que havia nesses dias. Linhas com erro ou tiradas ficam de fora."""
+    importacao = _previa_aberta(admin, importacao)
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_TRAVA_IMPORTACAO])
     # O cadastro pode ter mudado desde a prévia: analisa de novo.
-    lidas = [
-        {
-            **{c: linha.get(c) for c in _CAMPOS_LIDOS},
-            "erros": [] if "funcao" in linha else linha["erros"],
-        }
-        for linha in importacao.linhas
-    ]
-    linhas = analisar(lidas, importacao.data_inicio, importacao.data_fim)
-    validas = [linha for linha in linhas if linha["acao"] != ERRO]
+    linhas = analisar(importacao.linhas, importacao.data_inicio, importacao.data_fim)
+    validas = [linha for linha in linhas if linha["acao"] in (OK, AVISO)]
     if not validas:
         raise RegraViolada("Nenhuma linha da escala pode ser gravada. Nada foi alterado.")
 
@@ -316,7 +458,7 @@ def confirmar(admin, importacao) -> dict:
         Escala.objects.create(
             data=linha["data"],
             cadete_id=linha["cadete_id"],
-            funcao=linha["funcao"][:60] or "Serviço",
+            funcao=linha["funcao"][:60],
             turno=linha["turno"],
             importacao=importacao,
         )

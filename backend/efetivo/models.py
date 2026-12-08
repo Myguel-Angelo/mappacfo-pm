@@ -54,6 +54,8 @@ class ImportacaoEscala(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="importacoes_escala"
     )
     criada_em = models.DateTimeField(auto_now_add=True)
+    # Cada correção na prévia renova a validade: corrigir a semana pode levar mais de 30 min.
+    atualizada_em = models.DateTimeField(auto_now=True)
     nome_arquivo = models.CharField(max_length=255)
     data_inicio = models.DateField()
     data_fim = models.DateField()
@@ -76,7 +78,7 @@ class ImportacaoEscala(models.Model):
 
     @property
     def expira_em(self):
-        return self.criada_em + VALIDADE_PREVIA
+        return (self.atualizada_em or self.criada_em) + VALIDADE_PREVIA
 
     @property
     def expirada(self):

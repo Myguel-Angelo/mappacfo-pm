@@ -180,6 +180,35 @@ export function usePreviaEscala() {
   });
 }
 
+export type EdicaoLinha = {
+  cadete_id?: number;
+  funcao?: string;
+  turno?: Turno;
+  data?: string;
+  removida?: boolean;
+};
+
+/** Correções na prévia: cada uma devolve a prévia inteira, já reanalisada. */
+export function useEditarLinhaEscala() {
+  return useMutation({
+    mutationFn: ({ id, numero, ...dados }: { id: string; numero: number } & EdicaoLinha) =>
+      api<ImportacaoEscala>(`/efetivo/gestao/importacoes/${id}/linhas/${numero}`, {
+        method: "PATCH",
+        body: dados,
+      }),
+  });
+}
+
+export function useIncluirLinhaEscala() {
+  return useMutation({
+    mutationFn: ({ id, ...dados }: { id: string } & DadosEscala) =>
+      api<ImportacaoEscala>(`/efetivo/gestao/importacoes/${id}/linhas`, {
+        method: "POST",
+        body: dados,
+      }),
+  });
+}
+
 export function useConfirmarEscala() {
   return useEscrita((id: string) =>
     api<ResultadoImportacaoEscala>(`/efetivo/gestao/importacoes/${id}/confirmar`, {

@@ -29,6 +29,8 @@ from efetivo.schemas import (
     EscalaIn,
     EscalaOut,
     ImportacaoEscalaOut,
+    LinhaEditarIn,
+    LinhaIncluirIn,
     MotivoEditarIn,
     MotivoGestaoOut,
     MotivoIn,
@@ -256,6 +258,7 @@ def _previa(previa: ImportacaoEscala) -> dict:
         "expira_em": previa.expira_em,
         "linhas": previa.linhas,
         "totais": importacao.totais(previa.linhas),
+        "dias": importacao.dias(previa.linhas, previa.data_inicio, previa.data_fim),
         "existentes": importacao.existentes(previa),
     }
 
@@ -276,3 +279,24 @@ def gestao_confirmar_escala(request, importacao_id: UUID):
     _gestor(request)
     previa = get_object_or_404(ImportacaoEscala, pk=importacao_id)
     return importacao.confirmar(request.user, previa)
+
+
+@router.patch(
+    "/gestao/importacoes/{importacao_id}/linhas/{numero}",
+    response={200: ImportacaoEscalaOut, **ERROS},
+)
+def gestao_editar_linha(request, importacao_id: UUID, numero: int, dados: LinhaEditarIn):
+    _gestor(request)
+    previa = get_object_or_404(ImportacaoEscala, pk=importacao_id)
+    previa = importacao.editar_linha(request.user, previa, numero, **dados.dict(exclude_unset=True))
+    return _previa(previa)
+
+
+@router.post(
+    "/gestao/importacoes/{importacao_id}/linhas",
+    response={201: ImportacaoEscalaOut, **ERROS},
+)
+def gestao_incluir_linha(request, importacao_id: UUID, dados: LinhaIncluirIn):
+    _gestor(request)
+    previa = get_object_or_404(ImportacaoEscala, pk=importacao_id)
+    return Status(201, _previa(importacao.incluir_linha(request.user, previa, **dados.dict())))
