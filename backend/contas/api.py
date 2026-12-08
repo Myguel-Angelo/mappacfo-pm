@@ -185,7 +185,7 @@ def _exigir_csrf(request):
 @router.post(
     "/esqueci-senha",
     auth=None,
-    response={200: MensagemOut, 400: ErroOut, 429: ErroOut, 503: ErroOut},
+    response={200: MensagemOut, 400: ErroOut, 429: ErroOut},
 )
 def esqueci_senha(request, dados: EsqueciSenhaIn):
     _exigir_csrf(request)
@@ -200,16 +200,13 @@ def esqueci_senha(request, dados: EsqueciSenhaIn):
                 "codigo": "muitos_pedidos",
             },
         )
-    except recuperacao.EnvioFalhou:
-        return Status(
-            503,
-            {
-                "detail": "Não foi possível enviar o e-mail agora. Tente mais tarde ou "
-                "procure o administrador.",
-                "codigo": "envio_falhou",
-            },
-        )
-    return Status(200, {"detail": "Enviamos um link para o seu e-mail. Ele vale por 1 hora."})
+    return Status(
+        200,
+        {
+            "detail": "Se houver um cadastro com esses dados, enviamos um link para o e-mail. "
+            "Ele vale por 1 hora."
+        },
+    )
 
 
 @router.post("/redefinir-senha", auth=None, response={200: MensagemOut, 400: ErroOut, 429: ErroOut})

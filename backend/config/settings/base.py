@@ -170,6 +170,8 @@ EMAIL_PORT = env.int("EMAIL_PORT", default=587)
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+# Envia fora da requisição (ver contas/recuperacao.py); os testes desligam.
+EMAIL_EM_SEGUNDO_PLANO = env.bool("EMAIL_EM_SEGUNDO_PLANO", default=True)
 EMAIL_TIMEOUT = 10  # segundos: um SMTP fora do ar não pode travar um worker
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="MAPPA CFO <nao-responda@localhost>")
 # O link do e-mail usa isto, nunca o Host da requisição (que o cliente controla).

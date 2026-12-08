@@ -207,6 +207,7 @@ Para ver o banco do seu PC, use túnel SSH, nunca porta aberta: `docker compose 
   `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` e `DEFAULT_FROM_EMAIL` (e `SITE_URL`, se o endereço
   público não for a primeira origem de `DJANGO_CSRF_TRUSTED_ORIGINS`), e reinicie a `api`. Sem
   `EMAIL_HOST` o pedido responde 503 e o administrador continua redefinindo pelo painel.
+- **A resposta não revela se o cadastro existe** (mesmo texto e tempo; o e-mail sai em segundo plano).
 - **Quem não tem e-mail no cadastro** não consegue usar a recuperação: o administrador cadastra o
   e-mail no painel de usuários ou redefine a senha.
 - **Limites:** 5 pedidos por hora por nome de guerra e 10 por IP (tabela `contas_tentativarecuperacao`,

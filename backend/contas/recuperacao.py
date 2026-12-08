@@ -2,8 +2,11 @@
 
 A pessoa informa o nome de guerra e o e-mail cadastrado. Se os dois batem com uma conta
 ativa, recebe um link de uso único (vale 1 hora) para escolher a senha nova; a senha nunca
-viaja por e-mail. O link é o token do Django (PasswordResetTokenGenerator): ele é amarrado
-ao hash da senha e ao último login, então qualquer troca de senha ou login o invalida.
+viaja por e-mail. A resposta é a mesma haja cadastro ou não, e o envio roda em segundo
+plano: nem o texto nem o tempo da resposta dizem se o par nome + e-mail existe.
+
+O link é o token do Django (PasswordResetTokenGenerator): ele é amarrado ao hash da senha
+e ao último login, então qualquer troca de senha ou login o invalida.
 
 Segurança:
 - Os dois dados precisam bater, exatos (sem a tolerância de erro de digitação do login).
@@ -13,6 +16,7 @@ Segurança:
 """
 
 import logging
+import threading
 from datetime import timedelta
 
 from axes.utils import reset as axes_reset
@@ -38,19 +42,11 @@ LIMITE_POR_IP = 10  # pedidos por hora
 LIMITE_POR_NOME = 5  # pedidos por hora para o mesmo nome de guerra
 LIMITE_REDEFINIR_POR_IP = 20
 
-MSG_NAO_ENCONTRADO = (
-    "Não encontramos um cadastro com este nome e e-mail. Confira os dados ou procure "
-    "o administrador."
-)
 MSG_LINK_INVALIDO = "Este link é inválido ou expirou. Peça um novo em “Esqueci minha senha”."
 
 
 class LimiteExcedido(Exception):
     """Muitos pedidos (vira 429)."""
-
-
-class EnvioFalhou(Exception):
-    """O e-mail não pôde ser enviado (vira 503)."""
 
 
 def _chave_do_texto(login: str) -> str:
@@ -94,9 +90,25 @@ def _link(usuario: Usuario) -> str:
     return f"{settings.SITE_URL.rstrip('/')}/redefinir-senha?uid={uid}&token={token}"
 
 
+def _enviar(assunto: str, corpo: str, destino: str) -> None:
+    try:
+        send_mail(assunto, corpo, None, [destino])
+    except Exception:  # SMTP fora do ar, sem configuração, recusado...
+        logger.exception("Falha ao enviar e-mail de recuperação de senha")
+
+
+def _despachar(*args) -> None:
+    """Manda o e-mail sem fazer a resposta esperar o SMTP (e sem deixar o tempo dela
+    denunciar que havia cadastro). Os testes desligam o segundo plano."""
+    if settings.EMAIL_EM_SEGUNDO_PLANO:
+        threading.Thread(target=_enviar, args=args, daemon=True).start()
+    else:
+        _enviar(*args)
+
+
 def solicitar(login: str, email: str, ip: str | None) -> None:
-    """Envia o link se houver cadastro. Levanta RegraViolada (sem cadastro), LimiteExcedido
-    ou EnvioFalhou."""
+    """Envia o link se houver cadastro; sem cadastro, não faz nada (e não avisa). Levanta
+    RegraViolada (e-mail com formato inválido) ou LimiteExcedido."""
     login = " ".join(login.split())
     email = email.strip()
     _limitar(
@@ -113,7 +125,7 @@ def solicitar(login: str, email: str, ip: str | None) -> None:
 
     usuario = localizar(login, email)
     if usuario is None:
-        raise RegraViolada(MSG_NAO_ENCONTRADO)
+        return
 
     corpo = (
         f"Olá, {usuario.nome}.\n\n"
@@ -123,11 +135,7 @@ def solicitar(login: str, email: str, ip: str | None) -> None:
         f"{_link(usuario)}\n\n"
         "Se não foi você, ignore esta mensagem: a sua senha continua a mesma.\n"
     )
-    try:
-        send_mail("MAPPA CFO — redefinição de senha", corpo, None, [usuario.email])
-    except Exception:  # SMTP fora do ar, sem configuração, recusado...
-        logger.exception("Falha ao enviar o e-mail de redefinição de senha")
-        raise EnvioFalhou from None
+    _despachar("MAPPA CFO — redefinição de senha", corpo, usuario.email)
 
 
 def _usuario_do_link(uid: str, token: str) -> Usuario | None:
@@ -168,13 +176,9 @@ def redefinir(uid: str, token: str, nova_senha: str, confirmacao: str, ip: str |
         usuario.save(update_fields=["password", "deve_trocar_senha"])
     axes_reset(username=usuario.numerica)  # quem esqueceu a senha costuma ter errado várias vezes
 
-    try:
-        send_mail(
-            "MAPPA CFO — sua senha foi alterada",
-            f"Olá, {usuario.nome}.\n\nA senha da sua conta no MAPPA CFO acabou de ser "
-            "alterada. Se não foi você, procure o administrador agora.\n",
-            None,
-            [usuario.email],
-        )
-    except Exception:  # o aviso é um extra: a troca já valeu
-        logger.exception("Falha ao enviar o aviso de senha alterada")
+    _despachar(
+        "MAPPA CFO — sua senha foi alterada",
+        f"Olá, {usuario.nome}.\n\nA senha da sua conta no MAPPA CFO acabou de ser "
+        "alterada. Se não foi você, procure o administrador agora.\n",
+        usuario.email,
+    )

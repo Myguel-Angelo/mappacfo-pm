@@ -19,6 +19,7 @@ SENHA_NOVA = "Nova-senha-9x!Segura"
 @pytest.fixture(autouse=True)
 def _site(settings):
     settings.SITE_URL = "https://mappa.exemplo.com.br"
+    settings.EMAIL_EM_SEGUNDO_PLANO = False  # o e-mail cai em mail.outbox na hora
 
 
 @pytest.fixture
@@ -86,29 +87,31 @@ def test_email_sem_caixa_e_com_espacos_ainda_bate(api, fulano):
         ("CAD BELTRANO", EMAIL),  # e-mail certo, nome inexistente
         ("FULANO", EMAIL),  # cadete sem o CAD
         ("CAD FULANA", EMAIL),  # erro de digitação: aqui não há tolerância
-        ("CAD FULANO", ""),
         ("", EMAIL),
-        ("CAD FULANO", "nao-e-email"),
     ],
 )
-def test_sem_cadastro_avisa_e_nao_envia(api, fulano, login, email):
+def test_sem_cadastro_responde_igual_e_nao_envia(api, fulano, login, email):
+    com_cadastro = pedir(api, ip="10.0.0.9")
+    mail.outbox.clear()
+
     resp = pedir(api, login=login, email=email)
 
-    assert resp.status_code == 400
-    assert resp.json()["detail"]
+    assert resp.status_code == 200
+    assert resp.json() == com_cadastro.json()  # o texto não denuncia se há cadastro
     assert mail.outbox == []
 
 
-def test_mensagem_de_sem_cadastro_manda_procurar_o_administrador(api, fulano):
-    resp = pedir(api, email="outro@exemplo.com")
-
-    assert "administrador" in resp.json()["detail"]
+@pytest.mark.parametrize("email", ["", "nao-e-email", "a@b"])
+def test_email_com_formato_invalido_e_recusado_para_todos(api, fulano, email):
+    assert pedir(api, email=email).status_code == 400
+    assert mail.outbox == []
 
 
 def test_conta_sem_email_cadastrado_nao_casa_com_vazio(api):
     UsuarioFactory(cadete=True, nome_guerra="Semmail", email="")
 
     assert pedir(api, login="CAD SEMMAIL", email="").status_code == 400
+    assert pedir(api, login="CAD SEMMAIL", email="x@exemplo.com").status_code == 200
     assert mail.outbox == []
 
 
@@ -116,15 +119,17 @@ def test_conta_inativa_nao_recebe(api, fulano):
     fulano.is_active = False
     fulano.save()
 
-    assert pedir(api).status_code == 400
+    assert pedir(api).status_code == 200
     assert mail.outbox == []
 
 
 def test_oficial_usa_o_nome_sem_cad(api):
     UsuarioFactory(oficial=True, nome_guerra="Cássio", email="cassio@exemplo.com")
 
-    assert pedir(api, login="CAD CASSIO", email="cassio@exemplo.com").status_code == 400
-    assert pedir(api, login="Cássio", email="cassio@exemplo.com").status_code == 200
+    pedir(api, login="CAD CASSIO", email="cassio@exemplo.com")
+    assert mail.outbox == []
+    pedir(api, login="Cássio", email="cassio@exemplo.com")
+    assert len(mail.outbox) == 1
 
 
 def test_pedido_exige_csrf(api, fulano):
@@ -149,7 +154,7 @@ def test_o_link_usa_site_url_e_nao_o_host_da_requisicao(api, fulano):
     assert "mappa.exemplo.com.br" in mail.outbox[0].body
 
 
-def test_falha_no_envio_vira_503_sem_vazar_o_erro(api, fulano, monkeypatch):
+def test_falha_no_envio_nao_muda_a_resposta_nem_vaza_o_erro(api, fulano, monkeypatch, caplog):
     def quebrar(*args, **kwargs):
         raise OSError("smtp://usuario:segredo@servidor caiu")
 
@@ -157,8 +162,31 @@ def test_falha_no_envio_vira_503_sem_vazar_o_erro(api, fulano, monkeypatch):
 
     resp = pedir(api)
 
-    assert resp.status_code == 503
+    assert resp.status_code == 200
     assert "segredo" not in resp.content.decode()
+    assert "Falha ao enviar" in caplog.text
+
+
+def test_envio_vai_para_segundo_plano_quando_ligado(api, fulano, settings, monkeypatch):
+    settings.EMAIL_EM_SEGUNDO_PLANO = True
+    iniciadas = []
+
+    class FioFalso:
+        def __init__(self, target, args, daemon):
+            iniciadas.append((target, args, daemon))
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(recuperacao.threading, "Thread", FioFalso)
+
+    assert pedir(api).status_code == 200
+
+    [(alvo, args, daemon)] = iniciadas
+    assert alvo is recuperacao._enviar
+    assert args[2] == EMAIL
+    assert daemon is True
+    assert mail.outbox == []
 
 
 # --- limites ---------------------------------------------------------------------------------
@@ -166,7 +194,7 @@ def test_falha_no_envio_vira_503_sem_vazar_o_erro(api, fulano, monkeypatch):
 
 def test_o_mesmo_nome_tem_limite_por_hora(api, fulano):
     for _ in range(recuperacao.LIMITE_POR_NOME):
-        assert pedir(api, email="errado@exemplo.com").status_code == 400
+        assert pedir(api, email="errado@exemplo.com").status_code == 200
 
     # a partir daqui nem o e-mail certo passa
     assert pedir(api).status_code == 429
@@ -175,10 +203,10 @@ def test_o_mesmo_nome_tem_limite_por_hora(api, fulano):
 
 def test_o_mesmo_ip_tem_limite_por_hora_mesmo_trocando_de_nome(api, fulano):
     for n in range(recuperacao.LIMITE_POR_IP):
-        assert pedir(api, login=f"CAD NOME{n}").status_code == 400
+        assert pedir(api, login=f"CAD NOME{n}").status_code == 200
 
     assert pedir(api, login="CAD OUTRO").status_code == 429
-    assert pedir(api, login="CAD OUTRO", ip="10.0.0.2").status_code == 400  # outro IP
+    assert pedir(api, login="CAD OUTRO", ip="10.0.0.2").status_code == 200  # outro IP
 
 
 def test_limite_passa_com_a_janela(api, fulano):

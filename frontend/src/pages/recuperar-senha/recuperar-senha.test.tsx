@@ -30,32 +30,37 @@ test("pede o link e mostra o aviso de e-mail enviado", async () => {
   servidor.use(
     http.post("/api/auth/esqueci-senha", async ({ request }) => {
       corpos.push(await request.json());
-      return HttpResponse.json({ detail: "Enviamos um link para o seu e-mail." });
+      return HttpResponse.json({
+        detail: "Se houver um cadastro com esses dados, enviamos um link para o e-mail.",
+      });
     }),
   );
   abrirEsqueci();
 
   await preencherEsqueci();
 
-  expect(await screen.findByText("Enviamos um link para o seu e-mail.")).toBeInTheDocument();
+  expect(
+    await screen.findByText(
+      "Se houver um cadastro com esses dados, enviamos um link para o e-mail.",
+    ),
+  ).toBeInTheDocument();
   expect(corpos).toEqual([{ login: "CAD FULANO", email: "fulano@exemplo.com" }]);
 });
 
-test("sem cadastro, mostra o erro e manda procurar o administrador", async () => {
+test("sem cadastro a tela é a mesma: não revela se o nome e o e-mail existem", async () => {
   servidor.use(
     http.post("/api/auth/esqueci-senha", () =>
-      HttpResponse.json(
-        { detail: "Não encontramos um cadastro com este nome e e-mail. Procure o administrador." },
-        { status: 400 },
-      ),
+      HttpResponse.json({
+        detail: "Se houver um cadastro com esses dados, enviamos um link para o e-mail.",
+      }),
     ),
   );
   abrirEsqueci();
 
-  await preencherEsqueci("CAD NINGUEM");
+  await preencherEsqueci("CAD NINGUEM", "ninguem@exemplo.com");
 
-  expect(await screen.findByText(/Procure o administrador/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Enviar link" })).toBeEnabled();
+  expect(await screen.findByText(/Se houver um cadastro com esses dados/)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Confira seu e-mail" })).toBeInTheDocument();
 });
 
 test("limite de pedidos aparece como erro", async () => {
