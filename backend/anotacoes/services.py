@@ -1,7 +1,7 @@
 """Regras do ciclo da anotação. Toda ação de escrita do domínio passa por aqui.
 
 Cada serviço: checa a permissão, trava as linhas envolvidas (select_for_update), valida as
-regras e muda o status. Nada é apagado.
+regras e muda o status. Nada é apagado do banco: "excluir" só esconde a anotação.
 """
 
 from datetime import date, timedelta
@@ -180,6 +180,33 @@ def anular(usuario, anotacao, justificativa: str) -> Anotacao:
     anotacao.motivo_anulacao = justificativa
     anotacao.save(update_fields=["status", "anulada_por", "anulada_em", "motivo_anulacao"])
     return anotacao
+
+
+@transaction.atomic
+def excluir(usuario, anotacao_ids: list[int]) -> int:
+    """Apaga anotações pendentes, sem justificativa: somem de todas as telas.
+
+    A linha fica no banco com status "excluida" (quem e quando). Tudo ou nada.
+    """
+    exigir(usuario, "anotacoes.despachar")
+    ids = set(anotacao_ids)
+    if not ids:
+        raise RegraViolada("Selecione ao menos uma anotação.")
+
+    anotacoes = list(Anotacao.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
+    if len(anotacoes) != len(ids):
+        raise RegraViolada("Alguma das anotações selecionadas não foi encontrada.")
+    if any(a.status != Status.NOTIFICADA for a in anotacoes):
+        raise RegraViolada("Só anotações ainda não despachadas podem ser apagadas.")
+
+    agora = timezone.now()
+    # save() uma a uma (e não update()) para cada anotação ganhar sua linha no histórico.
+    for anotacao in anotacoes:
+        anotacao.status = Status.EXCLUIDA
+        anotacao.excluida_por = usuario
+        anotacao.excluida_em = agora
+        anotacao.save(update_fields=["status", "excluida_por", "excluida_em"])
+    return len(anotacoes)
 
 
 @transaction.atomic

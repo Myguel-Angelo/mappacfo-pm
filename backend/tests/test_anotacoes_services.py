@@ -307,6 +307,73 @@ def test_anular_exige_permissao(oficial):
         services.anular(oficial, AnotacaoFactory(), "Justificativa")
 
 
+# excluir
+
+
+def test_excluir_esconde_mas_mantem_no_banco(comandante):
+    primeira, segunda = AnotacaoFactory(), AnotacaoFactory()
+
+    assert services.excluir(comandante, [primeira.pk, segunda.pk, primeira.pk]) == 2
+
+    assert not Anotacao.objects.filter(pk__in=[primeira.pk, segunda.pk]).exists()
+    for anotacao in (primeira, segunda):
+        guardada = Anotacao.todas.get(pk=anotacao.pk)
+        assert guardada.status == Status.EXCLUIDA
+        assert guardada.excluida_por == comandante
+        assert guardada.excluida_em is not None
+        assert guardada.history.count() == 2
+
+
+@pytest.mark.parametrize(
+    "status", [Status.DESPACHADA, Status.COMPENSADA, Status.CUMPRIDA, Status.ARQUIVADA]
+)
+def test_excluir_so_pendentes_e_tudo_ou_nada(comandante, status):
+    pendente, encerrada = AnotacaoFactory(), AnotacaoFactory()
+    Anotacao.objects.filter(pk=encerrada.pk).update(status=status)
+
+    with pytest.raises(RegraViolada, match="não despachadas"):
+        services.excluir(comandante, [pendente.pk, encerrada.pk])
+
+    pendente.refresh_from_db()
+    assert pendente.status == Status.NOTIFICADA
+
+
+def test_excluir_id_inexistente_ou_ja_excluido(comandante):
+    anotacao = AnotacaoFactory()
+    services.excluir(comandante, [anotacao.pk])
+
+    with pytest.raises(RegraViolada, match="não foi encontrada"):
+        services.excluir(comandante, [anotacao.pk])
+    with pytest.raises(RegraViolada, match="não foi encontrada"):
+        services.excluir(comandante, [999_999])
+
+
+def test_excluir_lista_vazia(comandante):
+    with pytest.raises(RegraViolada, match="ao menos uma"):
+        services.excluir(comandante, [])
+
+
+def test_excluir_exige_permissao(oficial):
+    with pytest.raises(SemPermissao):
+        services.excluir(oficial, [AnotacaoFactory().pk])
+
+
+def test_banco_exige_dados_completos_da_exclusao():
+    anotacao = AnotacaoFactory()
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Anotacao.objects.filter(pk=anotacao.pk).update(status=Status.EXCLUIDA)
+
+
+def test_excluida_fica_fora_das_estatisticas(oficial, comandante):
+    anotacao = AnotacaoFactory()
+    antes = services.estatisticas_semana()["total"]
+
+    services.excluir(comandante, [anotacao.pk])
+
+    assert services.estatisticas_semana()["total"] == antes - 1
+
+
 # marcar_cumprida
 
 

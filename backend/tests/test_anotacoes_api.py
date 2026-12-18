@@ -68,6 +68,11 @@ ACOES = {
         f"anotacoes/{AnotacaoFactory(cadete=_alvo(ator)).pk}/anular",
         {"justificativa": "Lançada por engano"},
     ),
+    "excluir": lambda ator: (
+        "post",
+        "anotacoes/excluir",
+        {"anotacao_ids": [AnotacaoFactory(cadete=_alvo(ator)).pk]},
+    ),
     "marcar_cumprida": lambda ator: (
         "post",
         f"anotacoes/{DespachoFactory(anotacao__cadete=_alvo(ator)).anotacao_id}/cumprida",
@@ -95,6 +100,7 @@ MATRIZ = {
     "compensar": (403, 403, 403, 200),
     "arquivar_positiva": (403, 403, 403, 200),
     "anular": (403, 403, 403, 200),
+    "excluir": (403, 403, 403, 200),
     "marcar_cumprida": (403, 403, 403, 200),
 }
 
@@ -157,6 +163,28 @@ def test_cadete_ve_as_proprias(api, cadete, comandante):
 
     assert [a["id"] for a in minhas] == [propria.pk]
     assert api.get(f"anotacoes/{propria.pk}").status_code == 200
+
+
+def test_excluida_some_de_todas_as_consultas(api, cadete, comandante):
+    excluida = AnotacaoFactory(cadete=cadete)
+    mantida = AnotacaoFactory(cadete=cadete)
+    api.login(comandante.numerica)
+
+    resp = api.post("anotacoes/excluir", {"anotacao_ids": [excluida.pk]})
+
+    assert resp.status_code == 200
+    assert resp.json() == {"quantidade": 1}
+    assert [a["id"] for a in api.get("anotacoes").json()["items"]] == [mantida.pk]
+    assert api.get("anotacoes?status=excluida").json()["count"] == 0
+    assert api.get(f"anotacoes/{excluida.pk}").status_code == 404
+    api.login(cadete.numerica)
+    assert [a["id"] for a in api.get("anotacoes/minhas").json()] == [mantida.pk]
+
+
+def test_excluir_sem_ids_retorna_422(api, comandante):
+    api.login(comandante.numerica)
+
+    assert api.post("anotacoes/excluir", {"anotacao_ids": []}).status_code == 422
 
 
 def test_anotador_ve_as_que_fez_pelo_id(api, cadete):

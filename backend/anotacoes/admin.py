@@ -14,8 +14,12 @@ class AnotacaoAdmin(SimpleHistoryAdmin):
     list_display = ["id", "tipo", "status", "cadete", "autor", "criada_em"]
     list_filter = ["status", "tipo"]
     search_fields = ["cadete__numerica", "cadete__nome", "motivo"]
-    raw_id_fields = ["cadete", "autor", "anulada_por"]
+    raw_id_fields = ["cadete", "autor", "anulada_por", "excluida_por"]
     list_select_related = ["cadete", "autor"]
+
+    def get_queryset(self, request):
+        # O admin do Django mostra também as excluídas, que o sistema esconde.
+        return Anotacao.todas.select_related(*self.list_select_related)
 
     def has_delete_permission(self, request, obj=None):
         return False

@@ -34,6 +34,15 @@ class StatusAnotacao(models.TextChoices):
     CUMPRIDA = "cumprida", "Cumprida"
     ARQUIVADA = "arquivada", "Arquivada"
     ANULADA = "anulada", "Anulada"
+    # Apagada pelo usuário: some de todas as telas, mas a linha fica no banco.
+    EXCLUIDA = "excluida", "Excluída"
+
+
+class AnotacoesVisiveis(models.Manager):
+    """Manager padrão: as excluídas não aparecem em consulta nenhuma do sistema."""
+
+    def get_queryset(self):
+        return super().get_queryset().exclude(status=StatusAnotacao.EXCLUIDA)
 
 
 class Anotacao(models.Model):
@@ -60,9 +69,24 @@ class Anotacao(models.Model):
     )
     anulada_em = models.DateTimeField(null=True, blank=True)
     motivo_anulacao = models.TextField(blank=True)
+
+    excluida_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="anotacoes_excluidas",
+    )
+    excluida_em = models.DateTimeField(null=True, blank=True)
     history = HistoricalRecords()
 
+    # Todas, inclusive as excluídas: só para o admin do Django e para os testes.
+    todas = models.Manager()
+    objects = AnotacoesVisiveis()
+
     class Meta:
+        # O padrão é o que esconde as excluídas, mesmo declarado depois de "todas".
+        default_manager_name = "objects"
         ordering = ["-criada_em"]
         verbose_name = "anotação"
         verbose_name_plural = "anotações"
@@ -90,6 +114,14 @@ class Anotacao(models.Model):
                 )
                 | (~Q(status="anulada") & Q(anulada_por__isnull=True, anulada_em__isnull=True)),
                 name="anotacao_anulacao_completa",
+            ),
+            # Excluída <=> tem quem excluiu e quando.
+            models.CheckConstraint(
+                condition=Q(
+                    status="excluida", excluida_por__isnull=False, excluida_em__isnull=False
+                )
+                | (~Q(status="excluida") & Q(excluida_por__isnull=True, excluida_em__isnull=True)),
+                name="anotacao_exclusao_completa",
             ),
         ]
         indexes = [models.Index(fields=["status", "tipo"])]
