@@ -62,7 +62,7 @@ export function FazerControle() {
           {tipo === "direto"
             ? "A chamada direta é só de quem está escalado hoje como CAD de Dia ou AUX de Oficial."
             : tipo === "ajuste"
-              ? "Só o administrador ajusta a chamada de um dia."
+              ? "Só o administrador ou o perfil Efetivo ajusta a chamada de um dia."
               : "A proposta de chamada é para cadetes do 3º ano em diante com a permissão."}{" "}
           <Link to="/efetivo" className="font-bold underline">
             Voltar ao efetivo
@@ -182,7 +182,7 @@ function Chamada({
         <Alert>
           <AlertDescription>
             A proposta ficou <strong>pendente</strong>: a ficha do dia só muda depois que o CAD de
-            Dia, o AUX de Oficial de serviço ou o administrador confirmar.
+            Dia, o AUX de Oficial de serviço, o administrador ou o perfil Efetivo confirmar.
           </AlertDescription>
         </Alert>
         <Button asChild variant="outline" className="self-start">

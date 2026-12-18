@@ -211,7 +211,11 @@ class ControleEfetivo(models.Model):
         verbose_name_plural = "controles do efetivo"
         permissions = [
             ("controlar_efetivo", "Pode fazer o controle do efetivo"),
-            ("gerenciar_efetivo", "Pode gerenciar motivos, escala, TVs e confirmar controles"),
+            ("gerenciar_efetivo", "Pode gerenciar motivos, escala e TVs"),
+            (
+                "acompanhar_efetivo",
+                "Pode acompanhar o controle do efetivo: ver, confirmar e ajustar de qualquer dia",
+            ),
         ]
         constraints = [
             models.CheckConstraint(condition=Q(tipo__in=TipoControle.values), name="controle_tipo"),

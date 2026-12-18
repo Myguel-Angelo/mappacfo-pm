@@ -55,4 +55,5 @@ export type Permissao =
   | "anotacoes.exportar"
   | "contas.gerenciar_usuarios"
   | "efetivo.controlar_efetivo"
-  | "efetivo.gerenciar_efetivo";
+  | "efetivo.gerenciar_efetivo"
+  | "efetivo.acompanhar_efetivo";

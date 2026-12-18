@@ -1,8 +1,8 @@
 import type { EstadoDia, Me } from "@/api/tipos";
 import { formatarData } from "@/lib/formato";
 
-/** Quem vê o efetivo: o servidor decide (cadete do 3º ano em diante com a permissão, ou o
- * administrador do efetivo); ter só a permissão não basta. */
+/** Quem vê o efetivo: o servidor decide (cadete do 3º ano em diante com a permissão, ou
+ * quem acompanha o controle: administrador e perfil Efetivo); ter só a permissão não basta. */
 export function veEfetivo(usuario: Me) {
   return usuario.ve_efetivo;
 }

@@ -23,7 +23,7 @@ from core.permissoes import exigir
 Usuario = get_user_model()
 
 PERMISSAO = "contas.gerenciar_usuarios"
-GRUPOS = ["Cadete", "Oficial", "Comandante", "Administrador"]
+GRUPOS = ["Cadete", "Oficial", "Comandante", "Administrador", "Efetivo"]
 
 # Sem 0/o, 1/l/i: a senha temporária é lida na tela e digitada à mão.
 _ALFABETO = "abcdefghjkmnpqrstuvwxyz23456789"

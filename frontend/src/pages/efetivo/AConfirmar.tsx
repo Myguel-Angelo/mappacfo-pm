@@ -99,7 +99,7 @@ function Lista({ titulo, itens }: { titulo: string; itens: Item[] }) {
 }
 
 function Pendente({ controle }: { controle: Controle }) {
-  // Compara com a ficha do dia da proposta, não com a de hoje: o administrador também vê
+  // Compara com a ficha do dia da proposta, não com a de hoje: quem acompanha o controle também vê
   // propostas de dias anteriores.
   const painel = usePainel(controle.dia_servico);
   if (painel.isError) {
@@ -140,7 +140,7 @@ function PendenteDoDia({ controle, painel }: { controle: Controle; painel: Paine
       )}
       {propria ? (
         <p className="text-sm text-muted-foreground">
-          Proposta sua: quem decide é outro escalado do dia ou o administrador.
+          Proposta sua: quem decide é outro escalado do dia, o administrador ou o perfil Efetivo.
         </p>
       ) : (
         <div className="flex flex-col gap-2 sm:flex-row">

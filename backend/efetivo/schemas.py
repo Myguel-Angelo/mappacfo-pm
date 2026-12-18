@@ -102,7 +102,7 @@ class PainelOut(Schema):
     total: TotalOut
     pode_direto: bool  # escalado hoje numa função do direto
     pode_indireto: bool  # cadete antigo com a permissão
-    pode_ajustar: bool  # administrador: corrige qualquer dia até hoje
+    pode_ajustar: bool  # acompanhar_efetivo (administrador e perfil Efetivo): qualquer dia até hoje
     pode_decidir: bool  # confirma ou rejeita indiretos de hoje
     pendentes: int  # indiretos esperando decisão (só para quem pode decidir; senão 0)
     escalados: list[EscaladoOut]  # de serviço no dia mostrado
