@@ -28,6 +28,7 @@ const COR_STATUS: Record<StatusAnotacao, string> = {
   cumprida: "bg-green-100 text-green-900",
   arquivada: "bg-muted text-muted-foreground",
   anulada: "bg-red-100 text-red-900",
+  excluida: "bg-muted text-muted-foreground",
 };
 
 export function SeloStatus({ status }: { status: StatusAnotacao }) {

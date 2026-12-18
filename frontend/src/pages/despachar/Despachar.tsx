@@ -1,7 +1,8 @@
-import { Ban, Gavel, Scale } from "lucide-react";
+import { Ban, Gavel, Scale, Trash2, X } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
-import { useAnotacoes, useTurmas } from "@/api/anotacoes";
+import { useAnotacoes, useExcluir, useTurmas } from "@/api/anotacoes";
 import type { Anotacao } from "@/api/tipos";
 import {
   FiltroTurma,
@@ -9,11 +10,13 @@ import {
   TabelaResponsiva,
   Titulo,
   type Coluna,
+  type Selecao,
 } from "@/components/anotacoes";
 import { Carregando, ErroCarregar, Vazio } from "@/components/estados";
 import { Paginacao } from "@/components/paginacao";
 import { Button } from "@/components/ui/button";
 import { formatarDataHora, pessoaComPerfil } from "@/lib/formato";
+import { DialogConfirmar } from "@/pages/admin/comum";
 import { DialogAnular, DialogDespacho, DialogPositiva } from "@/pages/despachar/dialogos";
 
 type Acao = { tipo: "despachar" | "positiva" | "anular"; anotacao: Anotacao };
@@ -34,6 +37,22 @@ export function Despachar() {
   const [acao, setAcao] = useState<Acao | null>(null);
   const turmas = useTurmas();
   const consulta = useAnotacoes({ status: "notificada", turma_id: turmaId, page: pagina });
+  // Marcadas para apagar: valem entre páginas e turmas, até apagar ou limpar.
+  const [marcadas, setMarcadas] = useState<Map<number, Anotacao>>(() => new Map());
+
+  const selecao: Selecao<Anotacao> = {
+    marcados: new Set(marcadas.keys()),
+    rotulo: (a) => `Selecionar anotação de ${a.cadete.nome}`,
+    onChange: (itens, marcado) =>
+      setMarcadas((atual) => {
+        const novo = new Map(atual);
+        for (const a of itens) {
+          if (marcado) novo.set(a.id, a);
+          else novo.delete(a.id);
+        }
+        return novo;
+      }),
+  };
 
   const colunas: Coluna<Anotacao>[] = [
     {
@@ -123,12 +142,18 @@ export function Despachar() {
                 colunas={colunas}
                 chave={(a) => a.id}
                 legenda={`Anotações notificadas da turma ${turma}`}
+                selecao={selecao}
               />
             </section>
           ))}
           <Paginacao pagina={pagina} total={consulta.data.count} onChange={setPagina} />
         </div>
       )}
+
+      <ApagarSelecionadas
+        anotacoes={[...marcadas.values()]}
+        onConcluir={() => setMarcadas(new Map())}
+      />
 
       <DialogDespacho
         anotacao={acao?.tipo === "despachar" ? acao.anotacao : null}
@@ -139,6 +164,86 @@ export function Despachar() {
         onClose={fechar}
       />
       <DialogAnular anotacao={acao?.tipo === "anular" ? acao.anotacao : null} onClose={fechar} />
+    </>
+  );
+}
+
+/** Barra presa ao rodapé enquanto houver anotação marcada; apaga após confirmar. */
+function ApagarSelecionadas({
+  anotacoes,
+  onConcluir,
+}: {
+  anotacoes: Anotacao[];
+  onConcluir: () => void;
+}) {
+  const [confirmando, setConfirmando] = useState(false);
+  const excluir = useExcluir();
+
+  if (anotacoes.length === 0) return null;
+
+  function fechar() {
+    setConfirmando(false);
+    excluir.reset();
+  }
+
+  function confirmar() {
+    excluir.mutate(
+      anotacoes.map((a) => a.id),
+      {
+        onSuccess: ({ quantidade }) => {
+          toast.success(
+            quantidade === 1 ? "1 anotação apagada." : `${quantidade} anotações apagadas.`,
+          );
+          fechar();
+          onConcluir();
+        },
+      },
+    );
+  }
+
+  const visiveis = anotacoes.slice(0, 8);
+  return (
+    <>
+      <section
+        aria-label="Ações nas anotações selecionadas"
+        className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-card p-3 shadow-lg"
+      >
+        <p className="w-full text-sm font-bold sm:mr-auto sm:w-auto">
+          {anotacoes.length} {anotacoes.length === 1 ? "selecionada" : "selecionadas"}
+        </p>
+        <Button size="sm" variant="destructive" onClick={() => setConfirmando(true)}>
+          <Trash2 aria-hidden /> Apagar
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onConcluir}>
+          <X aria-hidden /> Limpar seleção
+        </Button>
+      </section>
+
+      <DialogConfirmar
+        aberto={confirmando}
+        titulo={anotacoes.length === 1 ? "Apagar anotação" : "Apagar anotações"}
+        rotulo={`Apagar (${anotacoes.length})`}
+        perigo
+        pendente={excluir.isPending}
+        erro={excluir.error}
+        onConfirmar={confirmar}
+        onClose={fechar}
+      >
+        <p>As anotações abaixo deixam de aparecer no sistema.</p>
+        <ul className="list-inside list-disc text-sm text-foreground">
+          {visiveis.map((a) => (
+            <li key={a.id}>
+              {a.cadete.numerica} {a.cadete.nome}: {a.motivo.slice(0, 60)}
+              {a.motivo.length > 60 && "…"}
+            </li>
+          ))}
+          {anotacoes.length > visiveis.length && (
+            <li className="list-none text-muted-foreground">
+              e mais {anotacoes.length - visiveis.length}
+            </li>
+          )}
+        </ul>
+      </DialogConfirmar>
     </>
   );
 }

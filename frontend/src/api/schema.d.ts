@@ -262,6 +262,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/anotacoes/excluir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Excluir */
+        post: operations["anotacoes_api_excluir"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/anotacoes/{anotacao_id}": {
         parameters: {
             query?: never;
@@ -1316,7 +1333,7 @@ export interface components {
          * StatusAnotacao
          * @enum {string}
          */
-        StatusAnotacao: "notificada" | "despachada" | "compensada" | "cumprida" | "arquivada" | "anulada";
+        StatusAnotacao: "notificada" | "despachada" | "compensada" | "cumprida" | "arquivada" | "anulada" | "excluida";
         /**
          * TipoAnotacao
          * @enum {string}
@@ -1355,6 +1372,16 @@ export interface components {
             tipo: components["schemas"]["TipoAnotacao"];
             /** Motivo */
             motivo: string;
+        };
+        /** ExcluirOut */
+        ExcluirOut: {
+            /** Quantidade */
+            quantidade: number;
+        };
+        /** ExcluirIn */
+        ExcluirIn: {
+            /** Anotacao Ids */
+            anotacao_ids: number[];
         };
         /** DespachoIn */
         DespachoIn: {
@@ -2832,6 +2859,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnotacaoOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+        };
+    };
+    anotacoes_api_excluir: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcluirIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcluirOut"];
                 };
             };
             /** @description Bad Request */
