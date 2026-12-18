@@ -5,6 +5,7 @@ import { NaoEncontrado } from "@/api/erros";
 import type {
   CadeteEfetivo,
   Controle,
+  Escalado,
   EscalaItem,
   ImportacaoEscala,
   MotivoAusencia,
@@ -66,12 +67,21 @@ export function useMeuServico() {
   });
 }
 
-export function useCadetesEfetivo() {
+export function useCadetesEfetivo({ habilitado = true }: { habilitado?: boolean } = {}) {
   return useQuery({
     queryKey: chaves.cadetes,
     queryFn: ({ signal }) => api<CadeteEfetivo[]>("/efetivo/cadetes", { signal }),
     staleTime: 5 * 60_000,
+    enabled: habilitado,
   });
+}
+
+/** CAD de Dia ou AUX de Oficial troca quem está numa função de hoje. Devolve as linhas
+ * alteradas (duas quando dois escalados trocam de função). */
+export function usePermutar() {
+  return useEscrita(({ id, cadete_id }: { id: number; cadete_id: number }) =>
+    api<Escalado[]>(`/efetivo/escala/${id}/permutar`, { method: "POST", body: { cadete_id } }),
+  );
 }
 
 export function useMotivosAusencia() {

@@ -1,10 +1,16 @@
 import { useEstatisticas } from "@/api/anotacoes";
+import { ArrowLeftRight } from "lucide-react";
+import { useState } from "react";
+
 import { useMeuServico } from "@/api/efetivo";
-import type { Estatisticas } from "@/api/tipos";
+import type { Escalado, Estatisticas } from "@/api/tipos";
 import brasao from "@/assets/brasao-apmgd.webp";
 import { temPermissao, useUsuario } from "@/auth/sessao";
+import { DialogPermuta, SeloPermutada } from "@/components/escala";
 import { Carregando, ErroCarregar } from "@/components/estados";
+import { Button } from "@/components/ui/button";
 import { formatarData } from "@/lib/formato";
+import { cn } from "@/lib/utils";
 
 export function Inicio() {
   const usuario = useUsuario();
@@ -98,8 +104,9 @@ function Ranking({ titulo, itens }: { titulo: string; itens: Estatisticas["mais_
 function DeServicoHoje() {
   const usuario = useUsuario();
   const consulta = useMeuServico();
+  const [permutando, setPermutando] = useState<Escalado | null>(null);
   if (!consulta.data || consulta.data.minhas_funcoes.length === 0) return null;
-  const { minhas_funcoes, escalados, dia } = consulta.data;
+  const { minhas_funcoes, escalados, dia, pode_permutar } = consulta.data;
   return (
     <section
       aria-labelledby="titulo-servico"
@@ -116,14 +123,33 @@ function DeServicoHoje() {
         {escalados.map((e) => {
           const eu = e.cadete.numerica === usuario.numerica;
           return (
-            <li key={`${e.cadete.id}-${e.funcao}`} className={eu ? "font-bold" : undefined}>
+            <li key={e.id} className={cn("flex flex-wrap items-center gap-x-1", eu && "font-bold")}>
               <span className="text-muted-foreground">{e.funcao}:</span> {e.cadete.numerica} ·{" "}
               {e.cadete.nome_guerra}
               {eu && " (você)"}
+              <SeloPermutada escala={e} />
+              {pode_permutar && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2"
+                  aria-label={`Permutar ${e.funcao}`}
+                  onClick={() => setPermutando(e)}
+                >
+                  <ArrowLeftRight aria-hidden /> Permutar
+                </Button>
+              )}
             </li>
           );
         })}
       </ul>
+      {pode_permutar && (
+        <DialogPermuta
+          escala={permutando}
+          escalados={escalados}
+          onClose={() => setPermutando(null)}
+        />
+      )}
     </section>
   );
 }

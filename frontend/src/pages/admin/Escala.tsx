@@ -21,6 +21,7 @@ import {
 } from "@/api/efetivo";
 import type { EscalaItem } from "@/api/tipos";
 import { TabelaResponsiva, Titulo, type Coluna } from "@/components/anotacoes";
+import { SeloPermutada } from "@/components/escala";
 import { Carregando, ErroCarregar } from "@/components/estados";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -106,7 +107,16 @@ function EscalaDaSemana({ hoje }: { hoje: string }) {
   );
 
   const colunas: Coluna<EscalaItem>[] = [
-    { titulo: "Função", className: "md:w-48", celula: (e) => <strong>{e.funcao}</strong> },
+    {
+      titulo: "Função",
+      className: "md:w-48",
+      celula: (e) => (
+        <>
+          <strong>{e.funcao}</strong>
+          <SeloPermutada escala={e} />
+        </>
+      ),
+    },
     { titulo: "Turno", className: "md:w-24", celula: (e) => ROTULO_TURNO[e.turno] },
     {
       titulo: "Cadete",
