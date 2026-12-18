@@ -12,10 +12,10 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
-from core.erros import RegraViolada
+from core.erros import RegraViolada, SemPermissao
 from core.permissoes import exigir
 from efetivo.models import Escala, MotivoAusencia, PainelTV, Turno
-from efetivo.services import PERM_GERENCIAR
+from efetivo.services import PERM_GERENCIAR, dia_de_servico, pode_permutar
 
 Usuario = get_user_model()
 
@@ -122,12 +122,72 @@ def editar_escala(admin, escala, *, cadete_id=None, funcao=None, turno=None) -> 
     escala = _linha_da_escala(escala.pk)
     if cadete_id is not None:
         escala.cadete = _cadete(cadete_id)
+        # A correção do administrador vale como escala oficial: some a marca de permuta.
+        _limpar_permuta(escala)
     if funcao is not None:
         escala.funcao = _funcao(funcao)
     if turno is not None:
         escala.turno = _turno(turno)
     escala._change_reason = "Ajuste manual pelo painel"
     return _gravar(escala)
+
+
+def _limpar_permuta(linha: Escala) -> None:
+    linha.cadete_anterior = linha.permutada_por = linha.permutada_em = None
+
+
+def _marcar_permuta(linha: Escala, anterior, usuario, agora) -> None:
+    """A função da linha passou de `anterior` para linha.cadete. Guarda quem estava antes da
+    primeira troca; se a função voltou para ele, a marca some."""
+    linha.cadete_anterior = linha.cadete_anterior or anterior
+    if linha.cadete_anterior.pk == linha.cadete_id:
+        _limpar_permuta(linha)
+    else:
+        linha.permutada_por = usuario
+        linha.permutada_em = agora
+
+
+@transaction.atomic
+def permutar(usuario, escala, cadete_id: int) -> list[Escala]:
+    """O CAD de Dia ou o AUX de Oficial troca quem está numa função da escala de hoje.
+
+    Se o cadete escolhido já está na escala do dia, os dois trocam de função (permuta entre
+    escalados); senão, ele entra no lugar de quem estava. Devolve as linhas alteradas.
+    """
+    hoje = dia_de_servico()
+    if not pode_permutar(usuario, hoje):
+        raise SemPermissao("Só o CAD de Dia e o AUX de Oficial escalados hoje fazem permutas.")
+    _travar_escala()
+    linha = _linha_da_escala(escala.pk)
+    if linha.data != hoje:
+        raise RegraViolada("Só a escala do dia de serviço atual pode ser permutada.")
+    novo = _cadete(cadete_id)
+    if novo.pk == linha.cadete_id:
+        raise RegraViolada("Este cadete já está nesta função.")
+
+    agora = timezone.now()
+    motivo = f"Permuta por {usuario.numerica}"
+    outra = Escala.objects.select_for_update().filter(data=hoje, cadete=novo).first()
+    if outra is None:
+        anterior = linha.cadete
+        linha.cadete = novo
+        _marcar_permuta(linha, anterior, usuario, agora)
+        alteradas = [linha]
+    else:
+        # Cada um vai para a função do outro. Trocam-se função, turno e a origem da função
+        # (não os cadetes): a unicidade cadete + dia nunca é violada no meio do caminho.
+        for campo in ("funcao", "turno", "cadete_anterior"):
+            valor = getattr(linha, campo)
+            setattr(linha, campo, getattr(outra, campo))
+            setattr(outra, campo, valor)
+        _marcar_permuta(linha, outra.cadete, usuario, agora)
+        _marcar_permuta(outra, linha.cadete, usuario, agora)
+        alteradas = [linha, outra]
+
+    for alterada in alteradas:
+        alterada._change_reason = motivo
+        alterada.save()
+    return alteradas
 
 
 @transaction.atomic

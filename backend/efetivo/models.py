@@ -105,6 +105,23 @@ class Escala(models.Model):
         blank=True,
         related_name="escalas",
     )
+    # Permuta feita pelo escalado do dia (CAD de Dia, AUX de Oficial): quem estava na função
+    # antes da primeira troca, quem trocou e quando. Vazios quando a função está como veio.
+    cadete_anterior = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="escalas_cedidas",
+    )
+    permutada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="permutas_feitas",
+    )
+    permutada_em = models.DateTimeField(null=True, blank=True)
     history = HistoricalRecords()
 
     class Meta:
@@ -114,10 +131,31 @@ class Escala(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["data", "cadete"], name="escala_cadete_uma_vez_no_dia"),
             models.CheckConstraint(condition=Q(turno__in=Turno.values), name="escala_turno_valido"),
+            # Permutada <=> tem quem estava antes, quem trocou e quando; e não "trocou por si".
+            models.CheckConstraint(
+                condition=Q(
+                    cadete_anterior__isnull=True,
+                    permutada_por__isnull=True,
+                    permutada_em__isnull=True,
+                )
+                | (
+                    Q(
+                        cadete_anterior__isnull=False,
+                        permutada_por__isnull=False,
+                        permutada_em__isnull=False,
+                    )
+                    & ~Q(cadete_anterior=F("cadete"))
+                ),
+                name="escala_permuta_completa",
+            ),
         ]
 
     def __str__(self):
         return f"{self.data:%d/%m/%Y} — {self.funcao} — {self.cadete}"
+
+    @property
+    def permutada(self) -> bool:
+        return self.cadete_anterior_id is not None
 
 
 # Controles

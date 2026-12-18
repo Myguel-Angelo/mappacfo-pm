@@ -62,15 +62,25 @@ class TotalOut(Schema):
 
 
 class EscaladoOut(Schema):
+    id: int
     cadete: PessoaCurtaOut
     funcao: str
     turno: Turno
+    # Preenchidos quando o CAD de Dia ou o AUX de Oficial trocou quem está na função.
+    cadete_anterior: PessoaCurtaOut | None
+    permutada_por: PessoaCurtaOut | None
+    permutada_em: datetime | None
 
 
 class MeuServicoOut(Schema):
     dia: date
     minhas_funcoes: list[str]  # vazia: quem pergunta não está escalado hoje
     escalados: list[EscaladoOut]  # a equipe do dia (vazia se quem pergunta não está nela)
+    pode_permutar: bool  # CAD de Dia ou AUX de Oficial de hoje
+
+
+class PermutaIn(Schema):
+    cadete_id: int
 
 
 class RegistroOut(Schema):
@@ -173,6 +183,9 @@ class EscalaOut(Schema):
     turno: Turno
     cadete: CadeteEfetivoOut
     importada: bool  # veio do PDF (False = lançada à mão)
+    cadete_anterior: PessoaCurtaOut | None  # preenchido quando a função foi permutada
+    permutada_por: PessoaCurtaOut | None
+    permutada_em: datetime | None
 
     @staticmethod
     def resolve_importada(obj):
