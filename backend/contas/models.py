@@ -41,8 +41,7 @@ PERFIS = [
     ("Oficial", "Oficial"),
     ("Administrador", "Administrador"),
     (GRUPO_CADETE, "Cadete"),
-    ("Efetivo", "Efetivo"),
-]
+]  # O grupo Efetivo não entra: "Efetivo Fulano" não é um título.
 
 
 class UsuarioManager(BaseUserManager):

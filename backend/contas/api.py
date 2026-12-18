@@ -37,7 +37,7 @@ class MeOut(Schema):
     grupos: list[str]
     permissoes: list[str]
     deve_trocar_senha: bool
-    ve_efetivo: bool  # cadete do 3º ano em diante com a permissão, ou administrador do efetivo
+    ve_efetivo: bool  # cadete antigo com a permissão, ou quem acompanha o controle
     foto_url: str | None  # com ?v= do arquivo: foto nova muda o link e fura o cache
 
 

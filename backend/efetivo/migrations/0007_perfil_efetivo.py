@@ -11,15 +11,29 @@ GERENCIAR = ("Pode gerenciar motivos, escala, TVs e confirmar controles", "Pode 
 
 
 def criar(apps, schema_editor):
-    apps.get_model("auth", "Group").objects.get_or_create(name="Efetivo")
+    Group = apps.get_model("auth", "Group")
+    Group.objects.get_or_create(name="Efetivo")
     dar_permissoes(apps, GRUPOS, "efetivo")
+    # Quem já via, confirmava e ajustava por gerenciar_efetivo (outro grupo ou permissão
+    # direta) continua podendo: ver e ajustar agora dependem de acompanhar_efetivo.
+    Permission = apps.get_model("auth", "Permission")
+    gerenciar = Permission.objects.get(content_type__app_label="efetivo", codename="gerenciar_efetivo")
+    acompanhar = Permission.objects.get(content_type__app_label="efetivo", codename="acompanhar_efetivo")
+    for grupo in Group.objects.filter(permissions=gerenciar):
+        grupo.permissions.add(acompanhar)
+    Usuario = apps.get_model("contas", "Usuario")
+    for usuario in Usuario.objects.filter(user_permissions=gerenciar):
+        usuario.user_permissions.add(acompanhar)
     # create_permissions não renomeia permissão que já existe.
     _renomear_gerenciar(apps, *GERENCIAR)
 
 
 def desfazer(apps, schema_editor):
     tirar_permissoes(apps, GRUPOS, "efetivo")
-    apps.get_model("auth", "Group").objects.filter(name="Efetivo").delete()
+    # Só apaga o grupo se ficou vazio: um "Efetivo" criado à mão, com gente, fica.
+    apps.get_model("auth", "Group").objects.filter(
+        name="Efetivo", user__isnull=True, permissions__isnull=True
+    ).delete()
     _renomear_gerenciar(apps, *reversed(GERENCIAR))
 
 

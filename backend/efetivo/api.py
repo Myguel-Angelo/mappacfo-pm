@@ -147,8 +147,9 @@ def permutar(request, escala_id: int, dados: PermutaIn):
 @router.get("/cadetes", response={200: list[CadeteEfetivoOut], 403: ErroOut})
 def listar_cadetes(request):
     """Cadetes ativos de turmas ativas (formulários da escala e da permuta)."""
-    if not services.pode_permutar(request.user):
-        _pode_ver(request.user)
+    usuario = request.user
+    if not (services.pode_permutar(usuario) or usuario.has_perm(services.PERM_GERENCIAR)):
+        _pode_ver(usuario)
     return (
         Usuario.objects.cadetes()
         .filter(turma__ativa=True)

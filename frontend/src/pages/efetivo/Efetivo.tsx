@@ -240,7 +240,8 @@ function Acoes({ painel }: { painel: Painel }) {
       {painel.dia === painel.hoje && painel.pode_indireto && !painel.pode_direto && (
         <p className="text-sm text-muted-foreground">
           A chamada direta é de quem está escalado hoje como CAD de Dia ou AUX de Oficial. A
-          proposta (indireto) só vale depois que um deles ou o administrador confirmar.
+          proposta (indireto) só vale depois que um deles, o administrador ou o perfil Efetivo
+          confirmar.
         </p>
       )}
     </>

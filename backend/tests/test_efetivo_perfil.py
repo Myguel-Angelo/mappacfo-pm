@@ -41,7 +41,7 @@ def test_acompanha_sem_gerenciar(efetivo):
     assert services.pode_decidir(efetivo)
     assert not efetivo.has_perm(services.PERM_GERENCIAR)
     assert not services.pode_controlar(efetivo)
-    assert efetivo.perfil == "Efetivo"
+    assert efetivo.perfil == ""  # "Efetivo Fulano" não é título
 
 
 def test_administrador_continua_acompanhando():
@@ -92,6 +92,13 @@ def test_sem_gestao_nem_administracao(api, efetivo):
     assert api.get("efetivo/gestao/escala").status_code == 403
     assert api.post("efetivo/gestao/motivos", {"nome": "Férias"}).status_code == 403
     assert api.get("admin/usuarios").status_code == 403
+
+
+def test_quem_so_gerencia_a_escala_lista_os_cadetes(api):
+    gestor = UsuarioFactory(oficial=True, perms=[services.PERM_GERENCIAR])
+    entrar(api, gestor)
+    assert api.get("efetivo/cadetes").status_code == 200
+    assert api.get("efetivo/painel").status_code == 403
 
 
 def test_administrador_cria_usuario_no_perfil():

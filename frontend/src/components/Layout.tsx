@@ -58,7 +58,7 @@ const MENU: ItemMenu[] = [
     visivel: (usuario) => usuario.turma !== null || temPermissao(usuario, "anotacoes.exportar"),
   },
   { rota: "/cadetes", rotulo: "Cadetes", icone: Users, permissao: "anotacoes.anotar" },
-  // Cadete antigo (controla) ou administrador do efetivo (gerencia).
+  // Cadete antigo (controla), administrador ou perfil Efetivo (acompanham).
   { rota: "/efetivo", rotulo: "Efetivo", icone: ClipboardList, visivel: veEfetivo },
   { rota: "/despachar", rotulo: "Anotações", icone: FileText, permissao: "anotacoes.despachar" },
   {
