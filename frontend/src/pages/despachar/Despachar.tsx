@@ -168,6 +168,9 @@ export function Despachar() {
   );
 }
 
+// Mesmo limite do ExcluirIn na API.
+const MAXIMO_POR_VEZ = 500;
+
 /** Barra presa ao rodapé enquanto houver anotação marcada; apaga após confirmar. */
 function ApagarSelecionadas({
   anotacoes,
@@ -180,6 +183,7 @@ function ApagarSelecionadas({
   const excluir = useExcluir();
 
   if (anotacoes.length === 0) return null;
+  const demais = anotacoes.length > MAXIMO_POR_VEZ;
 
   function fechar() {
     setConfirmando(false);
@@ -194,6 +198,15 @@ function ApagarSelecionadas({
           toast.success(
             quantidade === 1 ? "1 anotação apagada." : `${quantidade} anotações apagadas.`,
           );
+          // A seleção vale entre páginas: alguma pode ter sido despachada ou anulada depois.
+          const ignoradas = anotacoes.length - quantidade;
+          if (ignoradas > 0) {
+            toast.info(
+              ignoradas === 1
+                ? "1 selecionada já não estava pendente e ficou como estava."
+                : `${ignoradas} selecionadas já não estavam pendentes e ficaram como estavam.`,
+            );
+          }
           fechar();
           onConcluir();
         },
@@ -211,7 +224,13 @@ function ApagarSelecionadas({
         <p className="w-full text-sm font-bold sm:mr-auto sm:w-auto">
           {anotacoes.length} {anotacoes.length === 1 ? "selecionada" : "selecionadas"}
         </p>
-        <Button size="sm" variant="destructive" onClick={() => setConfirmando(true)}>
+        <Button
+          size="sm"
+          variant="destructive"
+          disabled={demais}
+          title={demais ? `Apague no máximo ${MAXIMO_POR_VEZ} por vez` : undefined}
+          onClick={() => setConfirmando(true)}
+        >
           <Trash2 aria-hidden /> Apagar
         </Button>
         <Button size="sm" variant="ghost" onClick={onConcluir}>
