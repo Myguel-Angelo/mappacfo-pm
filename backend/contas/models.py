@@ -41,6 +41,7 @@ PERFIS = [
     ("Oficial", "Oficial"),
     ("Administrador", "Administrador"),
     (GRUPO_CADETE, "Cadete"),
+    ("Efetivo", "Efetivo"),
 ]
 
 

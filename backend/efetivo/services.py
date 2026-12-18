@@ -5,12 +5,14 @@ aplicado naquele dia. Os dias ficam guardados, e a TV e a página do efetivo mos
 dias de cada cadete. Dia sem controle não herda nada: aparece como "sem registro".
 
 Quem faz o quê:
-- ver e controlar: cadetes do 3º ano em diante com a permissão `controlar_efetivo`, e o
-  administrador do efetivo (`gerenciar_efetivo`), que só vê e ajusta;
+- ver e controlar: cadetes do 3º ano em diante com a permissão `controlar_efetivo`;
+- acompanhar: o administrador e o perfil Efetivo (`acompanhar_efetivo`) veem, confirmam e
+  ajustam qualquer dia, sem estar escalados, mas não fazem direto nem indireto. Motivos,
+  escala e TVs são de `gerenciar_efetivo`, só do administrador;
 - direto: o escalado do dia (CAD de Dia, AUX de Oficial) grava ou reescreve a ficha de hoje;
-- indireto: outro cadete antigo propõe a ficha de hoje; vale depois que o administrador ou o
+- indireto: outro cadete antigo propõe a ficha de hoje; vale depois que quem acompanha ou o
   escalado do dia confirma;
-- ajuste: o administrador corrige a ficha de qualquer dia até hoje.
+- ajuste: quem acompanha corrige a ficha de qualquer dia até hoje.
 """
 
 import re
@@ -35,7 +37,8 @@ Status = ControleEfetivo.Status
 Tipo = ControleEfetivo.Tipo
 
 PERM_CONTROLAR = "efetivo.controlar_efetivo"
-PERM_GERENCIAR = "efetivo.gerenciar_efetivo"
+PERM_GERENCIAR = "efetivo.gerenciar_efetivo"  # motivos, escala e TVs
+PERM_ACOMPANHAR = "efetivo.acompanhar_efetivo"  # ver, decidir e ajustar qualquer dia
 
 PRESENTE, AUSENTE, SEM_REGISTRO = "presente", "ausente", "sem_registro"
 
@@ -112,12 +115,14 @@ def pode_controlar(usuario) -> bool:
     return usuario.is_active and usuario.has_perm(PERM_CONTROLAR) and cadete_antigo(usuario)
 
 
-def pode_gerenciar(usuario) -> bool:
-    return usuario.is_active and usuario.has_perm(PERM_GERENCIAR)
+def pode_acompanhar(usuario) -> bool:
+    """Acompanhar o controle o tempo todo, sem estar escalado: o administrador e o perfil
+    Efetivo."""
+    return usuario.is_active and usuario.has_perm(PERM_ACOMPANHAR)
 
 
 def pode_ver(usuario) -> bool:
-    return pode_controlar(usuario) or pode_gerenciar(usuario)
+    return pode_controlar(usuario) or pode_acompanhar(usuario)
 
 
 def pode_controle_direto(usuario, dia: date | None = None) -> bool:
@@ -143,9 +148,10 @@ def pode_permutar(usuario, dia: date | None = None) -> bool:
 
 
 def pode_decidir(usuario, controle: ControleEfetivo | None = None) -> bool:
-    """Confirma ou rejeita indiretos: o administrador, ou o escalado do dia do controle
-    enquanto aquele dia ainda é o dia de serviço. Sem controle: decide algum de hoje?"""
-    if pode_gerenciar(usuario):
+    """Confirma ou rejeita indiretos: quem acompanha o controle (administrador e perfil
+    Efetivo), ou o escalado do dia do controle enquanto aquele dia ainda é o dia de serviço.
+    Sem controle: decide algum de hoje?"""
+    if pode_acompanhar(usuario):
         return True
     hoje = dia_de_servico()
     if controle is not None and controle.dia_servico != hoje:
@@ -400,8 +406,8 @@ def registrar_controle(
     usuario, tipo: str, ausencias: list[AusenciaIn], dia: date | None = None
 ) -> ControleEfetivo:
     """A chamada completa de um dia: `ausencias` são todos os ausentes (vazia = todos
-    presentes). Direto e indireto são sempre do dia de serviço atual; o ajuste do
-    administrador pode ser de qualquer dia até hoje."""
+    presentes). Direto e indireto são sempre do dia de serviço atual; o ajuste de quem
+    acompanha pode ser de qualquer dia até hoje."""
     hoje = dia_de_servico()
     if tipo in (Tipo.DIRETO, Tipo.INDIRETO) and dia is not None and dia != hoje:
         # A tela foi aberta antes da passagem de serviço e enviada depois dela.
@@ -418,7 +424,7 @@ def registrar_controle(
             raise SemPermissao
         dia = hoje
     elif tipo == Tipo.AJUSTE:
-        if not pode_gerenciar(usuario):
+        if not pode_acompanhar(usuario):
             raise SemPermissao
         dia = dia or hoje
         if dia > hoje:

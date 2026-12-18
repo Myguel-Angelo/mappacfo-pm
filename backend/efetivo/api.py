@@ -55,7 +55,8 @@ LIMITE_CONTROLES = 50
 
 
 def _pode_ver(usuario):
-    """Ver o efetivo: cadete do 3º ano em diante com a permissão, ou o administrador."""
+    """Ver o efetivo: cadete do 3º ano em diante com a permissão, ou quem acompanha o
+    controle (administrador e perfil Efetivo)."""
     if not services.pode_ver(usuario):
         raise SemPermissao
 
@@ -77,10 +78,10 @@ def _controles():
 
 
 def _controles_visiveis(usuario):
-    """O administrador vê todos (e decide os de qualquer dia). O escalado de hoje vê os seus e
-    os de hoje, que são os que ele pode decidir. Os demais, só os próprios."""
+    """Quem acompanha o controle vê todos (e decide os de qualquer dia). O escalado de hoje vê
+    os seus e os de hoje, que são os que ele pode decidir. Os demais, só os próprios."""
     qs = _controles()
-    if services.pode_gerenciar(usuario):
+    if services.pode_acompanhar(usuario):
         return qs
     if services.pode_decidir(usuario):
         return qs.filter(Q(feito_por=usuario) | Q(dia_servico=services.dia_de_servico()))
@@ -98,7 +99,7 @@ def painel(request, dia: date | None = None):
     pendentes = (
         ControleEfetivo.objects.filter(
             status=ControleEfetivo.Status.PENDENTE,
-            **({} if services.pode_gerenciar(request.user) else {"dia_servico": hoje}),
+            **({} if services.pode_acompanhar(request.user) else {"dia_servico": hoje}),
         )
         .exclude(feito_por=request.user)  # ninguém decide a própria proposta
         .count()
@@ -110,7 +111,7 @@ def painel(request, dia: date | None = None):
         "hoje": hoje,
         "pode_direto": dia == hoje and services.pode_controle_direto(request.user, hoje),
         "pode_indireto": dia == hoje and services.pode_controlar(request.user),
-        "pode_ajustar": services.pode_gerenciar(request.user),
+        "pode_ajustar": services.pode_acompanhar(request.user),
         "pode_decidir": pode_decidir,
         "pendentes": pendentes,
         "escalados": services.escala_do_dia(dia),
