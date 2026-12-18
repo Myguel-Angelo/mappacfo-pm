@@ -24,6 +24,7 @@ from efetivo.schemas import (
     ControleFiltros,
     ControleIn,
     ControleOut,
+    EscaladoOut,
     EscalaEditarIn,
     EscalaFiltros,
     EscalaIn,
@@ -40,6 +41,7 @@ from efetivo.schemas import (
     PainelTvCriadoOut,
     PainelTvIn,
     PainelTvOut,
+    PermutaIn,
     RejeitarIn,
     ResultadoImportacaoEscalaOut,
 )
@@ -122,13 +124,30 @@ def meu_servico(request):
     hoje = services.dia_de_servico()
     escala = list(services.escala_do_dia(hoje))
     minhas = [e.funcao for e in escala if e.cadete_id == request.user.pk]
-    return {"dia": hoje, "minhas_funcoes": minhas, "escalados": escala if minhas else []}
+    return {
+        "dia": hoje,
+        "minhas_funcoes": minhas,
+        "escalados": escala if minhas else [],
+        "pode_permutar": bool(minhas) and services.pode_permutar(request.user, hoje),
+    }
+
+
+@router.post("/escala/{escala_id}/permutar", response={200: list[EscaladoOut], **ERROS})
+def permutar(request, escala_id: int, dados: PermutaIn):
+    """O CAD de Dia ou o AUX de Oficial troca quem está numa função da escala de hoje."""
+    # Permissão antes da busca: quem não permuta não descobre quais ids existem (403 x 404).
+    if not services.pode_permutar(request.user):
+        raise SemPermissao
+    escala = get_object_or_404(Escala, pk=escala_id)
+    alteradas = gestao.permutar(request.user, escala, dados.cadete_id)
+    return services.escala_do_dia(alteradas[0].data).filter(pk__in=[e.pk for e in alteradas])
 
 
 @router.get("/cadetes", response={200: list[CadeteEfetivoOut], 403: ErroOut})
 def listar_cadetes(request):
-    """Cadetes ativos de turmas ativas (formulários da escala)."""
-    _pode_ver(request.user)
+    """Cadetes ativos de turmas ativas (formulários da escala e da permuta)."""
+    if not services.pode_permutar(request.user):
+        _pode_ver(request.user)
     return (
         Usuario.objects.cadetes()
         .filter(turma__ativa=True)
@@ -219,7 +238,7 @@ def gestao_editar_motivo(request, motivo_id: int, dados: MotivoEditarIn):
 
 
 def _escalas():
-    return Escala.objects.select_related("cadete__turma")
+    return Escala.objects.select_related("cadete__turma", "cadete_anterior", "permutada_por")
 
 
 @router.get("/gestao/escala", response={200: list[EscalaOut], 403: ErroOut})

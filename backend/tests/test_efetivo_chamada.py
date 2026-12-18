@@ -448,6 +448,7 @@ def test_meu_servico_mostra_a_equipe_so_para_quem_esta_escalado(api, hoje):
         "dia": hoje.isoformat(),
         "minhas_funcoes": [],
         "escalados": [],
+        "pode_permutar": False,
     }
 
 

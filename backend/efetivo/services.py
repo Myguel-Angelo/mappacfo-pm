@@ -76,7 +76,7 @@ def escala_do_dia(dia: date | None = None):
     dia = dia or dia_de_servico()
     return (
         Escala.objects.filter(data=dia)
-        .select_related("cadete__turma")
+        .select_related("cadete__turma", "cadete_anterior", "permutada_por")
         .order_by("funcao", "cadete__numerica")
     )
 
@@ -123,6 +123,18 @@ def pode_ver(usuario) -> bool:
 def pode_controle_direto(usuario, dia: date | None = None) -> bool:
     """Pode controlar + escalado no dia de serviço numa função que faz o direto."""
     if not pode_controlar(usuario):
+        return False
+    funcoes = Escala.objects.filter(data=dia or dia_de_servico(), cadete=usuario).values_list(
+        "funcao", flat=True
+    )
+    return any(funcao_faz_controle_direto(f) for f in funcoes)
+
+
+def pode_permutar(usuario, dia: date | None = None) -> bool:
+    """Trocar quem está na escala do dia de serviço: o CAD de Dia e o AUX de Oficial
+    escalados nele. Não depende da permissão de controlar: a troca é da escala, não do
+    efetivo."""
+    if not usuario.is_active:
         return False
     funcoes = Escala.objects.filter(data=dia or dia_de_servico(), cadete=usuario).values_list(
         "funcao", flat=True

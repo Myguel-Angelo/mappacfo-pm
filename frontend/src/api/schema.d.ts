@@ -833,6 +833,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/efetivo/escala/{escala_id}/permutar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Permutar
+         * @description O CAD de Dia ou o AUX de Oficial troca quem está numa função da escala de hoje.
+         */
+        post: operations["efetivo_api_permutar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/efetivo/cadetes": {
         parameters: {
             query?: never;
@@ -842,7 +862,7 @@ export interface paths {
         };
         /**
          * Listar Cadetes
-         * @description Cadetes ativos de turmas ativas (formulários da escala).
+         * @description Cadetes ativos de turmas ativas (formulários da escala e da permuta).
          */
         get: operations["efetivo_api_listar_cadetes"];
         put?: never;
@@ -1837,10 +1857,16 @@ export interface components {
         };
         /** EscaladoOut */
         EscaladoOut: {
+            /** Id */
+            id: number;
             cadete: components["schemas"]["PessoaCurtaOut"];
             /** Funcao */
             funcao: string;
             turno: components["schemas"]["Turno"];
+            cadete_anterior: components["schemas"]["PessoaCurtaOut"] | null;
+            permutada_por: components["schemas"]["PessoaCurtaOut"] | null;
+            /** Permutada Em */
+            permutada_em: string | null;
         };
         /** MotivoOut */
         MotivoOut: {
@@ -1950,6 +1976,13 @@ export interface components {
             minhas_funcoes: string[];
             /** Escalados */
             escalados: components["schemas"]["EscaladoOut"][];
+            /** Pode Permutar */
+            pode_permutar: boolean;
+        };
+        /** PermutaIn */
+        PermutaIn: {
+            /** Cadete Id */
+            cadete_id: number;
         };
         /** CadeteEfetivoOut */
         CadeteEfetivoOut: {
@@ -2092,6 +2125,10 @@ export interface components {
             cadete: components["schemas"]["CadeteEfetivoOut"];
             /** Importada */
             importada: boolean;
+            cadete_anterior: components["schemas"]["PessoaCurtaOut"] | null;
+            permutada_por: components["schemas"]["PessoaCurtaOut"] | null;
+            /** Permutada Em */
+            permutada_em: string | null;
         };
         /** EscalaIn */
         EscalaIn: {
@@ -4502,6 +4539,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeuServicoOut"];
+                };
+            };
+        };
+    };
+    efetivo_api_permutar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                escala_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PermutaIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscaladoOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroOut"];
                 };
             };
         };

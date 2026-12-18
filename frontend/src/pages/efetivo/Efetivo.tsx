@@ -12,6 +12,7 @@ import { Link } from "react-router";
 import { useControles, usePainel } from "@/api/efetivo";
 import type { CadetePainel, Painel } from "@/api/tipos";
 import { Titulo } from "@/components/anotacoes";
+import { SeloPermutada } from "@/components/escala";
 import { Carregando, ErroCarregar, Vazio } from "@/components/estados";
 import { Button } from "@/components/ui/button";
 import {
@@ -171,9 +172,10 @@ function PainelDoDia({ painel, onDia }: { painel: Painel; onDia: (dia: string) =
         ) : (
           <ul className="grid gap-1 text-sm sm:grid-cols-2">
             {painel.escalados.map((e) => (
-              <li key={`${e.cadete.id}-${e.funcao}`}>
+              <li key={e.id}>
                 <span className="text-muted-foreground">{e.funcao}:</span> {e.cadete.numerica} ·{" "}
                 {e.cadete.nome_guerra}
+                <SeloPermutada escala={e} />
               </li>
             ))}
           </ul>
