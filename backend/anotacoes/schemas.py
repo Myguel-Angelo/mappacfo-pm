@@ -91,6 +91,14 @@ class AnularIn(Schema):
     justificativa: str = Field(min_length=5, max_length=2000)
 
 
+class ExcluirIn(Schema):
+    anotacao_ids: list[int] = Field(min_length=1, max_length=500)
+
+
+class ExcluirOut(Schema):
+    quantidade: int
+
+
 class RankingOut(Schema):
     numerica: str
     nome: str

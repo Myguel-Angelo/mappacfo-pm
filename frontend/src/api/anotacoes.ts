@@ -109,7 +109,7 @@ function invalidarAnotacoes(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: chaves.estatisticas });
 }
 
-function useEscrita<V>(chamada: (variaveis: V) => Promise<Anotacao>) {
+function useEscrita<V, R = Anotacao>(chamada: (variaveis: V) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: chamada,
@@ -150,6 +150,16 @@ export function useArquivar() {
 export function useAnular() {
   return useEscrita(({ id, justificativa }: { id: number; justificativa: string }) =>
     api<Anotacao>(`/anotacoes/${id}/anular`, { method: "POST", body: { justificativa } }),
+  );
+}
+
+/** Apaga anotações pendentes, sem justificativa. A API faz tudo ou nada. */
+export function useExcluir() {
+  return useEscrita((anotacao_ids: number[]) =>
+    api<{ quantidade: number }>("/anotacoes/excluir", {
+      method: "POST",
+      body: { anotacao_ids },
+    }),
   );
 }
 

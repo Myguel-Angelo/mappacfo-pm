@@ -27,6 +27,7 @@ export const ROTULO_STATUS: Record<StatusAnotacao, string> = {
   cumprida: "Cumprida",
   arquivada: "Arquivada",
   anulada: "Anulada",
+  excluida: "Excluída",
 };
 
 export const ROTULO_TIPO: Record<TipoAnotacao, string> = {

@@ -15,6 +15,8 @@ from anotacoes.schemas import (
     CompensarIn,
     DespachoIn,
     EstatisticasOut,
+    ExcluirIn,
+    ExcluirOut,
     PunicaoOut,
     TurmaOut,
 )
@@ -111,6 +113,11 @@ def listar_anotacoes(request, filtros: Query[AnotacaoFiltros]):
         qs = qs.filter(tipo=filtros.tipo)
     # Ordem da fila do comandante no sistema antigo: positivas primeiro, por turma e numérica.
     return qs.order_by("-tipo", "cadete__turma__nome", "cadete__numerica", "criada_em")
+
+
+@router.post("/anotacoes/excluir", response={200: ExcluirOut, **ERROS})
+def excluir(request, dados: ExcluirIn):
+    return {"quantidade": services.excluir(request.user, dados.anotacao_ids)}
 
 
 @router.get("/anotacoes/{anotacao_id}", response={200: AnotacaoOut, 404: ErroOut})

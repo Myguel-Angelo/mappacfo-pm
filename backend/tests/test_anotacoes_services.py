@@ -307,6 +307,95 @@ def test_anular_exige_permissao(oficial):
         services.anular(oficial, AnotacaoFactory(), "Justificativa")
 
 
+# excluir
+
+
+def test_excluir_esconde_mas_mantem_no_banco(comandante):
+    primeira, segunda = AnotacaoFactory(), AnotacaoFactory()
+
+    assert services.excluir(comandante, [primeira.pk, segunda.pk, primeira.pk]) == 2
+
+    assert not Anotacao.objects.filter(pk__in=[primeira.pk, segunda.pk]).exists()
+    for anotacao in (primeira, segunda):
+        guardada = Anotacao.todas.get(pk=anotacao.pk)
+        assert guardada.status == Status.EXCLUIDA
+        assert guardada.excluida_por == comandante
+        assert guardada.excluida_em is not None
+        assert guardada.history.count() == 2
+
+
+@pytest.mark.parametrize(
+    "status", [Status.DESPACHADA, Status.COMPENSADA, Status.CUMPRIDA, Status.ARQUIVADA]
+)
+def test_excluir_ignora_as_que_nao_estao_mais_pendentes(comandante, status):
+    pendente, encerrada = AnotacaoFactory(), AnotacaoFactory()
+    Anotacao.objects.filter(pk=encerrada.pk).update(status=status)
+
+    assert services.excluir(comandante, [pendente.pk, encerrada.pk, 999_999]) == 1
+
+    encerrada.refresh_from_db()
+    assert encerrada.status == status
+    assert Anotacao.todas.get(pk=pendente.pk).status == Status.EXCLUIDA
+
+
+def test_excluir_nenhuma_pendente(comandante):
+    anotacao = AnotacaoFactory()
+    services.excluir(comandante, [anotacao.pk])
+
+    with pytest.raises(RegraViolada, match="Nenhuma"):
+        services.excluir(comandante, [anotacao.pk])
+    with pytest.raises(RegraViolada, match="Nenhuma"):
+        services.excluir(comandante, [999_999])
+
+
+def test_acao_em_anotacao_excluida_no_meio_do_caminho(comandante, punicao, amanha):
+    # A rota já carregou a anotação; outra aba a exclui antes do serviço travar a linha.
+    negativa, positiva = AnotacaoFactory(), AnotacaoFactory(tipo=Tipo.POSITIVA)
+    services.excluir(comandante, [negativa.pk, positiva.pk])
+
+    with pytest.raises(RegraViolada, match="já foi despachada ou encerrada"):
+        services.despachar(comandante, negativa, punicao.pk, amanha)
+    with pytest.raises(RegraViolada, match="notificadas ou despachadas"):
+        services.anular(comandante, negativa, "Justificativa")
+    with pytest.raises(RegraViolada, match="já foi despachada ou encerrada"):
+        services.arquivar_positiva(comandante, positiva)
+
+
+def test_compensar_com_negativa_excluida(comandante, cadete):
+    positiva = AnotacaoFactory(cadete=cadete, tipo=Tipo.POSITIVA)
+    negativa = AnotacaoFactory(cadete=cadete)
+    services.excluir(comandante, [negativa.pk])
+
+    with pytest.raises(RegraViolada, match="não encontrada"):
+        services.compensar(comandante, positiva, negativa.pk)
+
+
+def test_excluir_lista_vazia(comandante):
+    with pytest.raises(RegraViolada, match="ao menos uma"):
+        services.excluir(comandante, [])
+
+
+def test_excluir_exige_permissao(oficial):
+    with pytest.raises(SemPermissao):
+        services.excluir(oficial, [AnotacaoFactory().pk])
+
+
+def test_banco_exige_dados_completos_da_exclusao():
+    anotacao = AnotacaoFactory()
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Anotacao.objects.filter(pk=anotacao.pk).update(status=Status.EXCLUIDA)
+
+
+def test_excluida_fica_fora_das_estatisticas(oficial, comandante):
+    anotacao = AnotacaoFactory()
+    antes = services.estatisticas_semana()["total"]
+
+    services.excluir(comandante, [anotacao.pk])
+
+    assert services.estatisticas_semana()["total"] == antes - 1
+
+
 # marcar_cumprida
 
 

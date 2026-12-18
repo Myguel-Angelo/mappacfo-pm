@@ -1,7 +1,7 @@
 """Regras do ciclo da anotação. Toda ação de escrita do domínio passa por aqui.
 
 Cada serviço: checa a permissão, trava as linhas envolvidas (select_for_update), valida as
-regras e muda o status. Nada é apagado.
+regras e muda o status. Nada é apagado do banco: "excluir" só esconde a anotação.
 """
 
 from datetime import date, timedelta
@@ -25,8 +25,12 @@ STATUS_ANULAVEIS = [Status.NOTIFICADA, Status.DESPACHADA]
 
 
 def _travar(anotacao) -> Anotacao:
-    """Relê a anotação travando a linha até o fim da transação."""
-    return Anotacao.objects.select_for_update().get(pk=anotacao.pk)
+    """Relê a anotação travando a linha até o fim da transação.
+
+    Usa Anotacao.todas: se outra aba excluiu a anotação no meio do caminho, a checagem de
+    status de quem chamou recusa com RegraViolada (e não DoesNotExist, que vira 500).
+    """
+    return Anotacao.todas.select_for_update().get(pk=anotacao.pk)
 
 
 def _travar_cadete(cadete_id):
@@ -123,10 +127,18 @@ def editar_despacho(usuario, despacho, punicao_id: int, data_cumprimento: date) 
 @transaction.atomic
 def compensar(usuario, positiva, negativa_id: int) -> Compensacao:
     exigir(usuario, "anotacoes.despachar")
-    negativa = Anotacao.objects.select_for_update().filter(pk=negativa_id).first()
-    if negativa is None:
+    # As duas numa consulta só, em ordem de pk: excluir() trava na mesma ordem, e as duas
+    # transações não ficam esperando uma pela outra (deadlock).
+    travadas = {
+        a.pk: a
+        for a in Anotacao.todas.select_for_update()
+        .filter(pk__in=[positiva.pk, negativa_id])
+        .order_by("pk")
+    }
+    negativa = travadas.get(negativa_id)
+    if negativa is None or negativa.status == Status.EXCLUIDA:
         raise RegraViolada("Anotação negativa não encontrada.")
-    positiva = _travar(positiva)
+    positiva = travadas[positiva.pk]
 
     if positiva.tipo != Tipo.POSITIVA or negativa.tipo != Tipo.NEGATIVA:
         raise RegraViolada("A compensação é de uma positiva por uma negativa.")
@@ -180,6 +192,35 @@ def anular(usuario, anotacao, justificativa: str) -> Anotacao:
     anotacao.motivo_anulacao = justificativa
     anotacao.save(update_fields=["status", "anulada_por", "anulada_em", "motivo_anulacao"])
     return anotacao
+
+
+@transaction.atomic
+def excluir(usuario, anotacao_ids: list[int]) -> int:
+    """Apaga anotações pendentes, sem justificativa: somem de todas as telas.
+
+    A linha fica no banco com status "excluida" (quem e quando). As selecionadas que
+    deixaram de estar pendentes (despachadas, anuladas, já excluídas por outra aba) são
+    ignoradas: a seleção da tela pode estar velha. Devolve quantas foram apagadas.
+    """
+    exigir(usuario, "anotacoes.despachar", "anotacoes.ver_anotacoes")
+    ids = set(anotacao_ids)
+    if not ids:
+        raise RegraViolada("Selecione ao menos uma anotação.")
+
+    # Trava em ordem de pk (a mesma de compensar) e só depois olha o status, já travado.
+    travadas = Anotacao.todas.select_for_update().filter(pk__in=ids).order_by("pk")
+    anotacoes = [a for a in travadas if a.status == Status.NOTIFICADA]
+    if not anotacoes:
+        raise RegraViolada("Nenhuma das anotações selecionadas está pendente.")
+
+    agora = timezone.now()
+    # save() uma a uma (e não update()) para cada anotação ganhar sua linha no histórico.
+    for anotacao in anotacoes:
+        anotacao.status = Status.EXCLUIDA
+        anotacao.excluida_por = usuario
+        anotacao.excluida_em = agora
+        anotacao.save(update_fields=["status", "excluida_por", "excluida_em"])
+    return len(anotacoes)
 
 
 @transaction.atomic
