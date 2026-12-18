@@ -236,7 +236,8 @@ def test_previa_expirada(api, admin, cadetes):
 
 
 def test_sem_nenhuma_linha_valida_nada_muda(api, admin):
-    manual = EscalaFactory(data=date(2026, 8, 26))
+    # Nome fixo: um nome aleatório do Faker ("... Henrique ...") casaria pela regra do nome.
+    manual = EscalaFactory(data=date(2026, 8, 26), cadete__nome="Zacarias Zuleide")
     previa = enviar(api, gerar_pdf(ESCALA)).json()  # ninguém cadastrado
     resp = api.post(f"efetivo/gestao/importacoes/{previa['id']}/confirmar")
     assert resp.status_code == 400
