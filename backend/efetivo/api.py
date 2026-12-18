@@ -135,6 +135,9 @@ def meu_servico(request):
 @router.post("/escala/{escala_id}/permutar", response={200: list[EscaladoOut], **ERROS})
 def permutar(request, escala_id: int, dados: PermutaIn):
     """O CAD de Dia ou o AUX de Oficial troca quem está numa função da escala de hoje."""
+    # Permissão antes da busca: quem não permuta não descobre quais ids existem (403 x 404).
+    if not services.pode_permutar(request.user):
+        raise SemPermissao
     escala = get_object_or_404(Escala, pk=escala_id)
     alteradas = gestao.permutar(request.user, escala, dados.cadete_id)
     return services.escala_do_dia(alteradas[0].data).filter(pk__in=[e.pk for e in alteradas])

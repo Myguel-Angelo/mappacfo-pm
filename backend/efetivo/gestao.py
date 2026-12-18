@@ -15,7 +15,13 @@ from django.utils import timezone
 from core.erros import RegraViolada, SemPermissao
 from core.permissoes import exigir
 from efetivo.models import Escala, MotivoAusencia, PainelTV, Turno
-from efetivo.services import PERM_GERENCIAR, dia_de_servico, pode_permutar
+from efetivo.services import (
+    PERM_GERENCIAR,
+    dia_de_servico,
+    funcao_faz_controle_direto,
+    pode_controlar,
+    pode_permutar,
+)
 
 Usuario = get_user_model()
 
@@ -120,12 +126,14 @@ def editar_escala(admin, escala, *, cadete_id=None, funcao=None, turno=None) -> 
     exigir(admin, PERM_GERENCIAR)
     _travar_escala()
     escala = _linha_da_escala(escala.pk)
+    # A correção do administrador vale como escala oficial: some a marca de permuta (que
+    # diz quem estava naquela função, e deixa de fazer sentido se o cadete ou a função muda).
     if cadete_id is not None:
         escala.cadete = _cadete(cadete_id)
-        # A correção do administrador vale como escala oficial: some a marca de permuta.
         _limpar_permuta(escala)
     if funcao is not None:
         escala.funcao = _funcao(funcao)
+        _limpar_permuta(escala)
     if turno is not None:
         escala.turno = _turno(turno)
     escala._change_reason = "Ajuste manual pelo painel"
@@ -155,9 +163,11 @@ def permutar(usuario, escala, cadete_id: int) -> list[Escala]:
     escalados); senão, ele entra no lugar de quem estava. Devolve as linhas alteradas.
     """
     hoje = dia_de_servico()
+    # Trava antes de checar: quem acabou de ser permutado para fora da função não faz mais
+    # uma troca com a permissão lida antes do commit da outra permuta.
+    _travar_escala()
     if not pode_permutar(usuario, hoje):
         raise SemPermissao("Só o CAD de Dia e o AUX de Oficial escalados hoje fazem permutas.")
-    _travar_escala()
     linha = _linha_da_escala(escala.pk)
     if linha.data != hoje:
         raise RegraViolada("Só a escala do dia de serviço atual pode ser permutada.")
@@ -183,6 +193,15 @@ def permutar(usuario, escala, cadete_id: int) -> list[Escala]:
         _marcar_permuta(linha, outra.cadete, usuario, agora)
         _marcar_permuta(outra, linha.cadete, usuario, agora)
         alteradas = [linha, outra]
+
+    # Quem fica no CAD de Dia ou no AUX de Oficial faz o controle direto do efetivo: precisa
+    # poder controlar (3º ano em diante, com a permissão), senão o dia fica sem o direto.
+    for alterada in alteradas:
+        if funcao_faz_controle_direto(alterada.funcao) and not pode_controlar(alterada.cadete):
+            raise RegraViolada(
+                f"{alterada.cadete.numerica} não pode assumir {alterada.funcao}: a função faz "
+                "o controle do efetivo, que exige cadete do 3º ano em diante com a permissão."
+            )
 
     for alterada in alteradas:
         alterada._change_reason = motivo

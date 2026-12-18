@@ -7,7 +7,7 @@ import pytest
 from core.erros import RegraViolada, SemPermissao
 from efetivo import gestao, services
 from efetivo.models import Escala
-from tests.factories import EscalaFactory, UsuarioFactory
+from tests.factories import EscalaFactory, UsuarioFactory, cadete_antigo
 
 pytestmark = pytest.mark.django_db
 
@@ -131,6 +131,41 @@ def test_ajuste_do_administrador_tira_a_marca(cad_de_dia, sentinela):
     assert not sentinela.permutada
 
 
+def test_quem_assume_cad_de_dia_precisa_poder_controlar(hoje, cad_de_dia):
+    aux = EscalaFactory(data=hoje, funcao="AUX de Oficial")
+    calouro = UsuarioFactory(cadete=True)
+    sentinela_calouro = EscalaFactory(data=hoje, funcao="Sentinela", cadete=calouro)
+
+    with pytest.raises(RegraViolada, match="controle do efetivo"):
+        gestao.permutar(cad_de_dia, aux, calouro.pk)  # substituição
+    with pytest.raises(RegraViolada, match="controle do efetivo"):
+        gestao.permutar(cad_de_dia, sentinela_calouro, aux.cadete_id)  # troca entre escalados
+
+    apto = cadete_antigo()
+    [linha] = gestao.permutar(cad_de_dia, aux, apto.pk)
+    assert linha.cadete == apto
+
+
+def test_quem_saiu_da_funcao_nao_permuta_mais(hoje, cad_de_dia, sentinela):
+    aux = EscalaFactory(data=hoje, funcao="AUX de Oficial").cadete
+    linha_cad = Escala.objects.get(data=hoje, cadete=cad_de_dia)
+    apto = cadete_antigo()
+
+    gestao.permutar(aux, linha_cad, apto.pk)
+
+    with pytest.raises(SemPermissao):
+        gestao.permutar(cad_de_dia, sentinela, UsuarioFactory(cadete=True).pk)
+
+
+def test_ajuste_da_funcao_pelo_administrador_tira_a_marca(cad_de_dia, sentinela):
+    gestao.permutar(cad_de_dia, sentinela, UsuarioFactory(cadete=True).pk)
+
+    gestao.editar_escala(UsuarioFactory(grupo="Administrador"), sentinela, funcao="Plantão")
+
+    sentinela.refresh_from_db()
+    assert not sentinela.permutada
+
+
 # API
 
 
@@ -162,3 +197,5 @@ def test_api_quem_nao_pode_permutar_recebe_403(api, sentinela):
         f"efetivo/escala/{sentinela.pk}/permutar", {"cadete_id": UsuarioFactory(cadete=True).pk}
     )
     assert resp.status_code == 403
+    # Id inexistente também dá 403: quem não permuta não descobre quais linhas existem.
+    assert api.post("efetivo/escala/999999/permutar", {"cadete_id": 1}).status_code == 403

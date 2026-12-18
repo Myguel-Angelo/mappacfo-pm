@@ -1,8 +1,8 @@
 import { ArrowLeftRight } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { useCadetesEfetivo, usePermutar } from "@/api/efetivo";
+import { useAtualizarMeuServico, useCadetesEfetivo, usePermutar } from "@/api/efetivo";
 import type { Escalado } from "@/api/tipos";
 import { SelectNativo } from "@/components/anotacoes";
 import { Carregando, ErroCarregar } from "@/components/estados";
@@ -85,6 +85,9 @@ function FormPermuta({
   const cadetes = useCadetesEfetivo();
   const permutar = usePermutar();
   const [cadeteId, setCadeteId] = useState("");
+  const atualizar = useAtualizarMeuServico();
+  // Ao abrir, relê a equipe: o aviso "os dois trocam" precisa refletir a escala de agora.
+  useEffect(atualizar, [atualizar]);
 
   const funcaoDe = new Map(escalados.map((e) => [e.cadete.id, e.funcao]));
   const escolhido = cadeteId ? Number(cadeteId) : null;

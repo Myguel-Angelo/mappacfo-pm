@@ -1,7 +1,7 @@
-import { useEstatisticas } from "@/api/anotacoes";
 import { ArrowLeftRight } from "lucide-react";
 import { useState } from "react";
 
+import { useEstatisticas } from "@/api/anotacoes";
 import { useMeuServico } from "@/api/efetivo";
 import type { Escalado, Estatisticas } from "@/api/tipos";
 import brasao from "@/assets/brasao-apmgd.webp";

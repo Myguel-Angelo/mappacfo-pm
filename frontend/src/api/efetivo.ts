@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import { api } from "@/api/client";
 import { NaoEncontrado } from "@/api/erros";
@@ -25,6 +26,7 @@ const chaves = {
   tudo: ["efetivo"] as const,
   painel: ["efetivo", "painel"] as const,
   cadetes: ["efetivo", "cadetes"] as const,
+  meuServico: ["efetivo", "meu-servico"] as const,
   motivos: ["efetivo", "motivos"] as const,
   controles: ["efetivo", "controles"] as const,
   gestaoMotivos: ["efetivo", "gestao", "motivos"] as const,
@@ -61,23 +63,32 @@ export function usePainel(dia?: string, { atualizar = true }: { atualizar?: bool
 /** Para a tela inicial: a equipe de serviço de hoje, se quem está logado faz parte dela. */
 export function useMeuServico() {
   return useQuery({
-    queryKey: ["efetivo", "meu-servico"],
+    queryKey: chaves.meuServico,
     queryFn: ({ signal }) => api<MeuServico>("/efetivo/meu-servico", { signal }),
     staleTime: 60_000,
   });
 }
 
-export function useCadetesEfetivo({ habilitado = true }: { habilitado?: boolean } = {}) {
+export function useCadetesEfetivo() {
   return useQuery({
     queryKey: chaves.cadetes,
     queryFn: ({ signal }) => api<CadeteEfetivo[]>("/efetivo/cadetes", { signal }),
     staleTime: 5 * 60_000,
-    enabled: habilitado,
   });
 }
 
 /** CAD de Dia ou AUX de Oficial troca quem está numa função de hoje. Devolve as linhas
  * alteradas (duas quando dois escalados trocam de função). */
+/** Relê a equipe do dia: a permuta decide entre trocar e substituir com o dado atual, e o
+ * diálogo precisa mostrar o mesmo (outra pessoa pode ter permutado há pouco). */
+export function useAtualizarMeuServico() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    () => void queryClient.invalidateQueries({ queryKey: chaves.meuServico }),
+    [queryClient],
+  );
+}
+
 export function usePermutar() {
   return useEscrita(({ id, cadete_id }: { id: number; cadete_id: number }) =>
     api<Escalado[]>(`/efetivo/escala/${id}/permutar`, { method: "POST", body: { cadete_id } }),
